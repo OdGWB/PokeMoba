@@ -404,6 +404,116 @@ class TestHostClientLoopback(unittest.TestCase):
         finally:
             h.shutdown()
 
+    def test_wards_and_jungle_objectives(self):
+        """Lumi, Spettrosonda, Lume Rivelatore, Sigilli, Unown e Chiave Regi in una
+        partita online vera: comandi dal client, effetti sull'host, stato e nebbia
+        di ritorno a tutti e due i giocatori (squadre opposte)."""
+        from engine.vec import Vec2
+        from net import ClientSession, HostSession, LoopbackTransport
+        from net.draft import DONE_TIME
+        h = HostSession(map_index=0, host_name="Host")
+        h.start()
+        try:
+            a, b = LoopbackTransport.pair(latency=0.03, loss=0.05, seed=3)
+            h.attach_transport(1, a)
+            c, me = ClientSession(b, "Amico"), h.local
+            both = [me, c]
+            self._pump(both, 0.4)
+            me.send_choice(0, 0, True)
+            c.send_choice(1, 1, True)
+            self._pump(both, 0.3)
+            h.request_start()
+            self._pump(both, 1.0 + DONE_TIME + 1.5)
+            self.assertEqual(h.phase, "match")
+            m = h.match
+            pc = h.world.get(c.start_info["your_entity_id"])
+            ph = h.world.get(me.start_info["your_entity_id"])
+            self.assertNotEqual(pc.team, ph.team)
+            for p in h.world.pokemons():      # fuori gioco i bot: contano i due giocatori
+                if p.is_bot:
+                    p.respawn_timer, p.alive = 1e9, False
+
+            def ward_of(p, kind="ward"):
+                return [w for w in h.world.wards() if w.owner_id == p.id and w.kind == kind]
+
+            # Lume del client: lo vede lui con la scadenza, invisibile per l'host.
+            charges = pc.ward_charges
+            c.send_vision(pc.pos.x + 1.0, pc.pos.y)
+            self._pump(both, 1.8)
+            w = ward_of(pc)[0]
+            self.assertEqual(c.latest.ents[w.id][P.E_KIND], P.K_WARD)
+            self.assertTrue(c.latest.ents[w.id][P.E_EXTRA] & P.WARD_HIDDEN)
+            self.assertNotIn(w.id, me.latest.ents)
+            self.assertEqual(c.visual["me"]["ward_charges"], charges - 1)
+            self.assertAlmostEqual(c.visual["u"][w.id]["expires_until"], w.expires_until, places=2)
+
+            # Spettrosonda dell'host vicino al lume: lo scopre e lo acceca.
+            me.send_trinket("sweeper")
+            self._pump(both, 0.4)
+            self.assertEqual(ph.trinket, "sweeper")
+            ph.pos = Vec2(pc.pos.x, pc.pos.y)
+            me.send_vision(ph.pos.x, ph.pos.y)
+            self._pump(both, 0.6)
+            self.assertTrue(me.latest.ents[w.id][P.E_EXTRA] & P.WARD_REVEALED)
+            self.assertTrue(c.latest.ents[w.id][P.E_EXTRA] & P.WARD_DISABLED)
+
+            # L'host lo rompe attaccandolo: sparisce per tutti e due.
+            w.hp = 1
+            me.send_attack(w.id)
+            self._pump(both, 2.0)
+            self.assertFalse(w.alive)
+            self.assertNotIn(w.id, c.latest.ents)
+            ph.pos = Vec2(ph.spawn_pos.x, ph.spawn_pos.y)
+
+            # Lume Rivelatore: comprato e piazzato dal client.
+            pc.pos, pc.gold, pc.items = Vec2(pc.spawn_pos.x, pc.spawn_pos.y), 1000.0, []
+            c.send_buy("control_ward")
+            self._pump(both, 0.4)
+            self.assertIn("control_ward", pc.items)
+            c.send_use_item(pc.items.index("control_ward"), pc.pos.x + 1.0, pc.pos.y)
+            self._pump(both, 0.5)
+            cw = ward_of(pc, "control")[0]
+            self.assertTrue(c.latest.ents[cw.id][P.E_EXTRA] & P.WARD_CONTROL)
+
+            # Sigilli (leggendario abbattuto davvero) e avvisi: li vedono entrambi.
+            m.jungle._spawn_meteo()
+            leg = next(x for x in h.world.wilds() if x.kind == "meteo")
+            weather = leg.weather
+            leg.hp = 0.0
+            leg.alive = False
+            m._on_death(leg, pc)
+            # Unown: compaiono, si abbattono e danno la Lettera.
+            m._spawn_unown_wave()
+            un = next(x for x in h.world.wilds() if x.kind == "unown")
+            pc.pos = Vec2(un.pos.x + 3.0, un.pos.y)
+            self._pump(both, 0.4)
+            self.assertEqual(c.latest.ents[un.id][P.E_KIND], P.K_WILD)
+            self.assertNotIn(un.id, me.latest.ents)          # l'host e' in base: nebbia
+            form = un.form
+            un.hp = 0.0
+            un.alive = False
+            m._on_death(un, pc)
+            self._pump(both, 0.5)
+            for s in both:
+                self.assertEqual(list(s.visual["seals"][pc.team]), [weather])
+                self.assertEqual(list(s.visual["letters"][pc.team]), [form])
+                self.assertTrue(s.visual["notices"])
+
+            # Chiave Regi: raccolta a terra e usata dal client col tasto V.
+            pc.pos, pc.hp = Vec2(pc.spawn_pos.x, pc.spawn_pos.y), pc.max_hp
+            m.regi_keys.append({"pos": Vec2(pc.pos.x, pc.pos.y), "team": pc.team,
+                                "start": m.time, "end": m.time + 30.0})
+            self._pump(both, 0.5)
+            self.assertGreater(c.visual["me"]["regi_key_until"], m.time)
+            c.send_vision(pc.pos.x, pc.pos.y)
+            self._pump(both, 0.5)
+            self.assertEqual(len(m.regis), 1)
+            regi = c.latest.ents[m.regis[0]["id"]]
+            self.assertEqual(P.MINION_TYPES[regi[P.E_EXTRA]], "regigigas")
+            self.assertEqual(h.view[1]["rejected"], 0)       # nessun comando scartato
+        finally:
+            h.shutdown()
+
 
 class TestClockSync(unittest.TestCase):
     def test_pong_before_first_tick_is_ignored(self):
