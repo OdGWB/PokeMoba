@@ -11,6 +11,7 @@ import pygame
 
 import config
 from engine.entities import Core, Minion, Pokemon, Structure
+from game import ward_fx
 from engine.grid import (TILE_BUSH, TILE_JUNGLE_WALL, TILE_LANE, TILE_PUDDLE,
                          TILE_RIVER, TILE_WALL)
 
@@ -134,6 +135,16 @@ class Minimap:
             col = config.TEAM_COLORS.get(u.team, (220, 220, 220))
             r = 3 if isinstance(u, Pokemon) else 1
             pygame.draw.circle(surface, col, self._m(u.pos.x, u.pos.y), r)
+        # Lumi: i propri sempre, quelli nemici solo se visti (o scoperti).
+        for w in getattr(world, "wards", lambda: ())():
+            if w.alive and (w.team == player_team or vision is None
+                            or vision.is_enemy_visible(player_team, w.id)):
+                x, y = self._m(w.pos.x, w.pos.y)
+                r = 4 if w.kind == "control" else 3
+                pts = ((x, y - r), (x + r, y), (x, y + r), (x - r, y))
+                pygame.draw.polygon(surface, ward_fx.GLOW[w.kind], pts)
+                pygame.draw.polygon(surface, config.TEAM_COLORS.get(w.team, (220, 220, 220)),
+                                    pts, 1)
         # Giocatore evidenziato.
         if player is not None and player.alive:
             pygame.draw.circle(surface, (255, 255, 255), self._m(player.pos.x, player.pos.y), 3, 1)

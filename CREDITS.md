@@ -245,6 +245,9 @@ Le icone si scaricano con `python tools/fetch_items.py` in
 `data/items.json`). Quelle mancanti nel negozio diventano un segnaposto
 colorato con l'iniziale dell'oggetto.
 
+Fa eccezione `control-ward.png` (Lume Rivelatore): è un disegno originale di
+questo progetto (`game/ward_fx.py`).
+
 ## Software
 
 - [pygame](https://www.pygame.org/) (comunità di pygame) — licenza LGPL.

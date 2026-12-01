@@ -46,8 +46,25 @@ nel menu).
   - Catalogo a 3 livelli (`data/items.json`), con effetti in
     `engine/item_effects.py`.
   - 6 slot oggetto, acquisti solo in base.
-- **Nebbia di guerra**: cespugli, minimappa e visione calcolate nel motore puro.
-  Online, l'host filtra la visione per ogni squadra.
+- **Visione** (`engine/vision.py`, `engine/wards.py`), calcolata nel motore puro;
+  online l'host manda a ogni squadra solo ciò che vede.
+  - I **muri coprono la vista** (i pilastri delle mosse no). Raggi: Pokémon 9
+    tile, torri 12, minion 6.
+  - **Cespugli**: chi è dentro si vede solo con una fonte alleata nello stesso
+    cespuglio o entro 2,6 tile.
+  - **Slot visione** (tasto V, si cambia gratis dal negozio in base):
+    - **Lume**: si pianta entro 5 tile, anche oltre un muro. Vede 7 tile per 2
+      minuti, dopo 1 s è invisibile ai nemici, si rompe con 3 attacchi base. 2
+      cariche (si parte con 1), ricarica da 150 s (liv.1) a 90 s (liv.15), massimo
+      3 lumi a testa.
+    - **Spettrosonda**: per 7 s scopre i lumi nemici entro 5,5 tile (si vedono, si
+      attaccano e non danno più visione). Ricarica da 90 a 60 s.
+    - La **Chiave Regi**, finché la si porta, prende il posto dello strumento.
+  - **Lume Rivelatore** (consumabile, 75 oro, massimo 2, uno in piedi): visibile,
+    permanente, 4 colpi, vede 6 tile e rivela e acceca i Lumi nemici entro 6.
+  - Rompere un lume nemico dà 30 oro. Mosse e minion non toccano i lumi.
+  - I bot piantano lumi, usano la Spettrosonda (jungler dal liv.6) e il Lume
+    Rivelatore, e rompono i lumi che vedono.
 - **Bot**: lane, jungler e supporto. Comprano oggetti, tornano in base, assediano
   il nucleo scoperto e vanno in roam.
 - **Online WebRTC** senza server: i codici si scambiano su Discord o WhatsApp.

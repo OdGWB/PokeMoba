@@ -65,6 +65,8 @@ ICONS = {
     "soft_sand": "soft-sand", "snowball": "snowball", "rusted_shield": "rusted-shield",
     "amulet_coin": "amulet-coin", "prism_scale": "prism-scale", "damp_rock": "damp-rock",
     "heat_rock": "heat-rock",
+    # icona originale del progetto (disegnata in game/ward_fx.py): non si scarica
+    "control_ward": "control-ward",
     # consumabili / visione (non ancora in items.json)
     "potion": "potion", "full_heal": "full-heal", "escape_rope": "escape-rope",
     "poke_ball": "poke-ball", "silph_scope": "silph-scope",

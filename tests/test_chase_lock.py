@@ -84,6 +84,10 @@ class TestChaseLock(unittest.TestCase):
         self.t.pos = Vec2(33.5, 47.5)
         for y in range(41, 54):
             self.world.grid.tiles[y][30] = 1               # per passare si gira attorno
+        # Il muro copre la vista: un lume alleato tiene il bersaglio in vista.
+        self.world.spawn_ward(Vec2(33.5, 45.5), 0, "control", owner_id=self.p.id, hp=4,
+                              vision=6.0, born=0.0, armed_at=0.0, expires_until=-1.0)
+        self.vis()
         self.attack()
         for _ in range(int(8.0 / DT)):
             self.sim.step()

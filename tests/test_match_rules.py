@@ -657,8 +657,9 @@ class TestHighDen(Base):
             self.assertEqual((got.kind, got.weather), (kind, weather))
         u = self.world.spawn_minion(Vec2(5, 5), 0, "mid", [], (0, 0, 0), minion_type=REGI_TYPE)
         self.assertEqual(client._ensure_t(3000, _entity(u)).minion_type, REGI_TYPE)
-        act = P.dec_action(P.enc_action(7, P.ACT_KEY))
-        self.assertEqual((act["seq"], act["kind"]), (7, P.ACT_KEY))
+        act = P.dec_action(P.enc_action(7, P.ACT_VISION, x=3.5, y=4.0))
+        self.assertEqual((act["seq"], act["kind"], act["x"], act["y"]),
+                         (7, P.ACT_VISION, 3.5, 4.0))
 
     def test_every_unown_has_its_sprite(self):
         from engine.high_den import UNOWN_FORMS

@@ -674,6 +674,11 @@ class HostSession:
             return SmiteCommand(seq=seq, entity_id=eid)
         return None
 
+    def _action_point(self, a):
+        """Punto mirato di un'azione, dentro la mappa (None se non valido)."""
+        g = self.world.grid
+        return V.clamp_point(a["x"], a["y"], g.width, g.height)
+
     def _on_team(self, s, m):
         """Ping o chat rapida: solo in partita, solo alla squadra di chi lo manda."""
         if self.phase != "match" or not s.entity_id:
@@ -687,8 +692,8 @@ class HostSession:
 
     def _on_action(self, s, a):
         from sim.commands import (BuyItemCommand, ChooseUpgradeCommand, RankMoveCommand,
-                                  SellItemCommand, SurrenderVoteCommand, UseItemCommand,
-                                  UseKeyCommand)
+                                  SellItemCommand, SurrenderVoteCommand, TrinketCommand,
+                                  UseItemCommand, VisionCommand)
         if not s.guard.actions.take():
             self._strike(s)
             return
@@ -706,11 +711,17 @@ class HostSession:
         elif k == P.ACT_SELL and V.valid_item_slot(a["slot"]):
             cmd = SellItemCommand(seq=seq, entity_id=eid, slot=a["slot"])
         elif k == P.ACT_USE and V.valid_item_slot(a["slot"]):
-            cmd = UseItemCommand(seq=seq, entity_id=eid, slot=a["slot"])
+            pt = self._action_point(a) if "x" in a else (None, None)
+            if pt is not None:
+                cmd = UseItemCommand(seq=seq, entity_id=eid, slot=a["slot"], x=pt[0], y=pt[1])
         elif k == P.ACT_SURRENDER:
             cmd = SurrenderVoteCommand(seq=seq, entity_id=eid, yes=a["yes"])
-        elif k == P.ACT_KEY:
-            cmd = UseKeyCommand(seq=seq, entity_id=eid)
+        elif k == P.ACT_VISION:
+            pt = self._action_point(a)
+            if pt is not None:
+                cmd = VisionCommand(seq=seq, entity_id=eid, x=pt[0], y=pt[1])
+        elif k == P.ACT_TRINKET and 0 <= a["index"] < len(P.TRINKET_KINDS):
+            cmd = TrinketCommand(seq=seq, entity_id=eid, kind=P.TRINKET_KINDS[a["index"]])
         if cmd is None:
             self._strike(s)
         else:

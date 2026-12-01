@@ -33,10 +33,8 @@ from engine.vec import Vec2  # noqa: E402
 from engine.stats import respawn_time  # noqa: E402
 from engine.world import World  # noqa: E402
 
-from engine.entities import Structure, Unit  # noqa: E402
-from engine.grid import TILE_BUSH  # noqa: E402
-from engine.vision import BUSH_REVEAL, VisionSystem  # noqa: E402
-from engine.grid import _native  # noqa: E402
+from engine.entities import Structure  # noqa: E402
+from engine.vision import VisionSystem  # noqa: E402
 
 LANES = ["top", "mid", "bot"]
 MAP_5V5 = "data/maps/map_5v5.json"
@@ -73,8 +71,8 @@ SLOT_OFFSET = {"top": Vec2(-1.2, 0.0), "mid": Vec2(0.0, 0.0), "bot": Vec2(0.0, 1
 
 
 class FastVision(VisionSystem):
-    """Stessa visione dei nemici di VisionSystem, ma senza costruire gli insiemi di
-    tile (nessuno li usa nel motore): ~3x piu' veloce, risultato identico."""
+    """La visione del gioco (VisionSystem), che in allenamento si puo' ricalcolare
+    piu' di rado."""
 
     # Modalita' allenamento: visione ricalcolata ogni `stride` chiamate per squadra
     # (approssimata, i nemici visti restano quelli dell'ultimo calcolo). 1 = esatta.
@@ -86,82 +84,7 @@ class FastVision(VisionSystem):
             n = calls[team] = calls.get(team, -1) + 1
             if n % self.stride and team in self.visible_enemies:
                 return False
-        if not self.reveals.get(team) and _native is not None and hasattr(_native, "VisionScan"):
-            return self._update_native(world, team)
-        scan = self.__dict__.get("_nscan")
-        if scan is not None:
-            scan.reset(team)              # il prossimo giro in Rust ricalcola
-        sources, keys, extra, foes = [], [], [], []
-        for e in world.entities.values():
-            if getattr(e, "team", team) == team:
-                if (getattr(e, "team", None) == team and getattr(e, "alive", False)
-                        and isinstance(e, (Unit, Structure))):
-                    v = getattr(e, "vision", 0)
-                    if v > 0:
-                        sources.append(e)
-                        keys.append((e.id, int(e.pos.x), int(e.pos.y), int(v)))
-                continue
-            if getattr(e, "invisible", False):
-                extra.append(("inv", e.id))
-            if getattr(e, "agitated", False):
-                extra.append(("agi", e.id, int(e.pos.x), int(e.pos.y)))
-            if isinstance(e, Unit) and e.alive:
-                foes.append(e)
-        sig = set(keys)
-        sig.update(extra)
-        reveals = self.reveals.get(team) or ()
-        if reveals:
-            sig.update(("ping", round(x, 1), round(y, 1), r) for x, y, r in reveals)
-            sig.update(("pos", u.id, int(u.pos.x), int(u.pos.y)) for u in foes)
-        if sig == self._sig.get(team):
-            return False
-        self._sig[team] = sig
-        self.version[team] = self.version.get(team, 0) + 1
-        if foes and keys:
-            ux = np.fromiter((int(u.pos.x) for u in foes), np.int64, len(foes))
-            uy = np.fromiter((int(u.pos.y) for u in foes), np.int64, len(foes))
-            k = np.array([kk[1:] for kk in keys], dtype=np.int64)
-            inside = (((ux[:, None] - k[None, :, 0]) ** 2 + (uy[:, None] - k[None, :, 1]) ** 2)
-                      <= (k[None, :, 2] ** 2)).any(axis=1).tolist()
-        else:
-            inside = [False] * len(foes)
-        tile_at = self.grid.tile_at
-        enemies = set()
-        for u, seen in zip(foes, inside):
-            if reveals and any((u.pos.x - x) ** 2 + (u.pos.y - y) ** 2 <= r * r
-                               for x, y, r in reveals):
-                enemies.add(u.id)
-                continue
-            if not seen or getattr(u, "invisible", False):
-                continue
-            if tile_at(int(u.pos.x), int(u.pos.y)) == TILE_BUSH and not getattr(u, "agitated", False):
-                if not any(e.pos.dist(u.pos) <= BUSH_REVEAL for e in sources):
-                    continue
-            enemies.add(u.id)
-        self.visible_enemies[team] = enemies
-        return True
-
-    def _update_native(self, world, team):
-        """Come update senza reveals: scansione e cerchi in Rust, regola dei
-        cespugli qui (stesso risultato)."""
-        scan = self.__dict__.get("_nscan")
-        if scan is None:
-            scan = self._nscan = _native.VisionScan()
-        r = scan.scan(world.entities.values(), team, Unit, Structure)
-        if r is None:
-            return False
-        self._sig[team] = None            # un eventuale giro in Python ricalcola
-        self.version[team] = self.version.get(team, 0) + 1
-        sources, seen = r
-        tile_at = self.grid.tile_at
-        enemies = set()
-        for u in seen:
-            if tile_at(int(u.pos.x), int(u.pos.y)) == TILE_BUSH and not getattr(u, "agitated", False):
-                if not any(e.pos.dist(u.pos) <= BUSH_REVEAL for e in sources):
-                    continue
-            enemies.add(u.id)
-        self.visible_enemies[team] = enemies
-        return True
+        return super().update(world, team)
 
 
 _SLOT_N = {}

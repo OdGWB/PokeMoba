@@ -1126,105 +1126,10 @@ impl WalkGrid {
     }
 }
 
-/// Entity scan of tier_sim.FastVision.update (no reveals): builds the same
-/// signature (sources' (id, x, y, vision), invisible / agitated foes), compares
-/// it with the previous one of the team and, if changed, returns the sources and
-/// the foes that stand inside a source's vision circle and are not invisible
-/// (the bush rule stays in Python). None = signature unchanged.
-#[pyclass(module = "pokemoba_native")]
-struct VisionScan {
-    prev: HashMap<i64, Vec<(u8, i64, i64, i64, i64)>>,
-}
-
 fn attr_truthy(e: &Bound<'_, PyAny>, name: &Bound<'_, pyo3::types::PyString>) -> bool {
     match e.getattr(name) {
         Ok(v) => v.is_truthy().unwrap_or(false),
         Err(_) => false,
-    }
-}
-
-#[pymethods]
-impl VisionScan {
-    #[new]
-    fn new() -> Self {
-        VisionScan { prev: HashMap::new() }
-    }
-
-    fn reset(&mut self, team: i64) {
-        self.prev.remove(&team);
-    }
-
-    fn scan<'py>(&mut self, entities: &Bound<'py, PyAny>, team: &Bound<'py, PyAny>,
-                 unit_cls: &Bound<'py, PyAny>, struct_cls: &Bound<'py, PyAny>)
-                 -> PyResult<Option<(Vec<Bound<'py, PyAny>>, Vec<Bound<'py, PyAny>>)>> {
-        let py = entities.py();
-        let team_i: i64 = team.extract()?;
-        let (k_team, k_alive, k_vision, k_id) =
-            (intern!(py, "team"), intern!(py, "alive"), intern!(py, "vision"), intern!(py, "id"));
-        let (k_inv, k_agi) = (intern!(py, "invisible"), intern!(py, "agitated"));
-        let mut sig: Vec<(u8, i64, i64, i64, i64)> = Vec::new();
-        let mut sources = Vec::new();
-        let mut keys: Vec<(i64, i64, i64)> = Vec::new();
-        let mut foes = Vec::new();
-        let mut foe_xy: Vec<(i64, i64)> = Vec::new();
-        for e in entities.try_iter()? {
-            let e = e?;
-            let t = e.getattr(k_team).ok();
-            let own = match &t {
-                None => true,
-                Some(t) => t.eq(team)?,
-            };
-            if own {
-                if t.is_some() && attr_truthy(&e, k_alive)
-                    && (e.is_instance(unit_cls)? || e.is_instance(struct_cls)?) {
-                    let v: f64 = match e.getattr(k_vision) {
-                        Ok(v) => v.extract()?,
-                        Err(_) => 0.0,
-                    };
-                    if v > 0.0 {
-                        let id: i64 = e.getattr(k_id)?.extract()?;
-                        let (x, y) = pos_of(&e)?;
-                        let key = (x.trunc() as i64, y.trunc() as i64, v.trunc() as i64);
-                        sig.push((0, id, key.0, key.1, key.2));
-                        keys.push(key);
-                        sources.push(e);
-                    }
-                }
-                continue;
-            }
-            if attr_truthy(&e, k_inv) {
-                let id: i64 = e.getattr(k_id)?.extract()?;
-                sig.push((1, id, 0, 0, 0));
-            }
-            if attr_truthy(&e, k_agi) {
-                let id: i64 = e.getattr(k_id)?.extract()?;
-                let (x, y) = pos_of(&e)?;
-                sig.push((2, id, x.trunc() as i64, y.trunc() as i64, 0));
-            }
-            if e.is_instance(unit_cls)? && attr_truthy(&e, k_alive) {
-                let (x, y) = pos_of(&e)?;
-                foe_xy.push((x.trunc() as i64, y.trunc() as i64));
-                foes.push(e);
-            }
-        }
-        sig.sort_unstable();
-        sig.dedup();
-        if self.prev.get(&team_i) == Some(&sig) {
-            return Ok(None);
-        }
-        self.prev.insert(team_i, sig);
-        let mut seen = Vec::new();
-        if !keys.is_empty() {
-            for (u, &(ux, uy)) in foes.into_iter().zip(foe_xy.iter()) {
-                let inside = keys.iter().any(|&(kx, ky, kv)| {
-                    (ux - kx) * (ux - kx) + (uy - ky) * (uy - ky) <= kv * kv
-                });
-                if inside && !attr_truthy(&u, k_inv) {
-                    seen.push(u);
-                }
-            }
-        }
-        Ok(Some((sources, seen)))
     }
 }
 
@@ -1749,7 +1654,6 @@ fn pokemoba_native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<GridView>()?;
     m.add_class::<SpatialHash>()?;
     m.add_class::<WalkGrid>()?;
-    m.add_class::<VisionScan>()?;
     m.add_class::<MinionAI>()?;
     m.add_class::<BotHelpers>()?;
     m.add_function(wrap_pyfunction!(obstacle_hits, m)?)?;

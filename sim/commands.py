@@ -79,8 +79,11 @@ class SellItemCommand(Command):
 
 @dataclass
 class UseItemCommand(Command):
-    """Attiva l'oggetto nello slot indicato (Mentalerba, Palla Fumo)."""
+    """Attiva l'oggetto nello slot indicato (Mentalerba, Palla Fumo). (x, y) =
+    punto mirato col cursore, se l'oggetto ne ha bisogno (Lume Rivelatore)."""
     slot: int = 0
+    x: float | None = None
+    y: float | None = None
 
 
 @dataclass
@@ -94,8 +97,17 @@ class SmiteCommand(Command):
 
 
 @dataclass
-class UseKeyCommand(Command):
-    """Attiva la Chiave Regi dello slot visione (tasto V; online ACT_KEY)."""
+class VisionCommand(Command):
+    """Tasto V verso il punto (x, y): Chiave Regi se la si porta, altrimenti lo
+    strumento dello slot visione (online ACT_VISION)."""
+    x: float = 0.0
+    y: float = 0.0
+
+
+@dataclass
+class TrinketCommand(Command):
+    """Cambia lo strumento dello slot visione (solo in base; online ACT_TRINKET)."""
+    kind: str = "ward"
 
 
 @dataclass
