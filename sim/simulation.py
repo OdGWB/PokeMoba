@@ -16,7 +16,7 @@ from .commands import (AttackCommand, AttackMoveCommand, BuyItemCommand,
                        ChooseUpgradeCommand, Command, CastMoveCommand, MoveCommand,
                        RankMoveCommand, RecallCommand, SellItemCommand, SmiteCommand, StopCommand,
                        SurrenderVoteCommand,
-                       UseItemCommand, UseKeyCommand)
+                       TrinketCommand, UseItemCommand, VisionCommand)
 
 
 class Simulation:
@@ -83,7 +83,7 @@ class Simulation:
                 self.match.shop_sell(unit, cmd.slot)
         elif isinstance(cmd, UseItemCommand):
             if self.match is not None:
-                self.match.use_item(unit, cmd.slot)
+                self.match.use_item(unit, cmd.slot, cmd.x, cmd.y)
         elif isinstance(cmd, RecallCommand):
             # Avvia o annulla il richiamo verso la base.
             if self.match is not None and hasattr(unit, "recalling"):
@@ -98,9 +98,12 @@ class Simulation:
         elif isinstance(cmd, SmiteCommand):
             if self.match is not None:
                 self.match.use_smite(unit)
-        elif isinstance(cmd, UseKeyCommand):
+        elif isinstance(cmd, VisionCommand):
             if self.match is not None:
-                self.match.use_regi_key(unit)
+                self.match.use_vision(unit, cmd.x, cmd.y)
+        elif isinstance(cmd, TrinketCommand):
+            if self.match is not None:
+                self.match.set_trinket(unit, cmd.kind)
         elif isinstance(cmd, SurrenderVoteCommand):
             if self.match is not None:
                 self.match.surrender_vote(unit, cmd.yes)

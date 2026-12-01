@@ -17,7 +17,7 @@ ACTIONS = [
     ("stop", "Fermati", pygame.K_s),
     ("recall", "Richiamo in base", pygame.K_b),
     ("smite", "Punizione", pygame.K_d),
-    ("vision", "Slot visione (Chiave Regi)", pygame.K_v),
+    ("vision", "Slot visione (lume, Chiave Regi)", pygame.K_v),
     ("shop", "Negozio", pygame.K_p),
     ("camera", "Blocca la camera", pygame.K_y),
     ("score", "Tabellone (tieni premuto)", pygame.K_TAB),

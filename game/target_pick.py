@@ -21,7 +21,7 @@ Solo cosmetico/input: il motore riceve lo stesso AttackCommand di sempre.
 from __future__ import annotations
 
 import config
-from engine.entities import Pokemon, Structure, Unit
+from engine.entities import Pokemon, Structure, Unit, Ward
 
 PICK_RADIUS = 1.4      # tile: raggio di riserva attorno ai piedi
 ALPHA_MIN = 40         # pixel "pieno" dello sprite
@@ -51,7 +51,7 @@ def record(eid, depth: float, parts, ox: int, oy: int) -> None:
 def _eligible(e, team, champs_only) -> bool:
     if e is None or e.team == team or not getattr(e, "alive", False):
         return False
-    if not isinstance(e, (Unit, Structure)):
+    if not isinstance(e, (Unit, Structure, Ward)):
         return False
     return not (champs_only and not isinstance(e, Pokemon))
 

@@ -17,7 +17,9 @@ from types import SimpleNamespace
 
 import config
 from engine import movement
-from engine.entities import Core, Minion, Pillar, Pokemon, Spirit, Structure, Unit, Wild
+from engine.entities import (Core, Minion, Pillar, Pokemon, Spirit, Structure, Unit, Ward,
+                             Wild)
+from engine.wards import CONTROL_VISION, WARD_DURATION, WARD_VISION
 from engine.high_den import UNOWN_FORMS
 from engine.pathfinding import plan_move
 from engine.vec import Vec2
@@ -98,6 +100,14 @@ class OnlineWorld(NetWorld):
             obj.alive = bool(fl & P.EF_ALIVE)
             if fl & P.EF_DISCONNECTED:
                 self.disconnected.add(eid)
+            if isinstance(obj, Ward):
+                bits = e[P.E_EXTRA]
+                obj.kind = "control" if bits & P.WARD_CONTROL else "ward"
+                obj.revealed = bool(bits & P.WARD_REVEALED)
+                obj.disabled = bool(bits & P.WARD_DISABLED)
+                obj.hidden = bool(bits & P.WARD_HIDDEN)
+                obj.vision = (0.0 if obj.disabled else
+                              CONTROL_VISION if obj.kind == "control" else WARD_VISION)
             if isinstance(obj, Pokemon):
                 obj.dex = e[P.E_EXTRA]
                 obj.form = "shedinja" if e[P.E_EXTRA] == 292 else ""
@@ -133,7 +143,7 @@ class OnlineWorld(NetWorld):
     def _ensure_t(self, eid, e):
         kind = e[P.E_KIND]
         want = {P.K_POKEMON: Pokemon, P.K_MINION: Minion, P.K_TOWER: Structure,
-                P.K_CORE: Core, P.K_WILD: Wild}.get(kind, Minion)
+                P.K_CORE: Core, P.K_WILD: Wild, P.K_WARD: Ward}.get(kind, Minion)
         obj = self.entities.get(eid)
         if obj is not None and type(obj) is want:
             return obj
@@ -148,6 +158,8 @@ class OnlineWorld(NetWorld):
             obj = Structure(id=eid, pos=pos, kind="tower", tier=ex)
         elif kind == P.K_CORE:
             obj = Core(id=eid, pos=pos, kind="core")
+        elif kind == P.K_WARD:
+            obj = Ward(id=eid, pos=pos)
         else:
             k, var = ex & 15, ex >> 4
             wk = P.WILD_KINDS[k] if k < len(P.WILD_KINDS) else "camp"
@@ -212,7 +224,7 @@ class OnlineWorld(NetWorld):
                     d["pos"] = Vec2(p0.x + dv.x * k, p0.y + dv.y * k)
         units = self._vis_units
         for eid, obj in self.entities.items():
-            if not isinstance(obj, Unit) or self._applied_for.get(eid) is obj:
+            if not isinstance(obj, (Unit, Ward)) or self._applied_for.get(eid) is obj:
                 continue
             self._applied_for[eid] = obj
             st = units.get(eid, {})
@@ -224,6 +236,8 @@ class OnlineWorld(NetWorld):
                 if name in defaults or name in UNIT_FLAGS:
                     setattr(obj, name, val)
             self._applied[eid] = tuple(st)
+            if isinstance(obj, Ward) and obj.expires_until > 0.0:
+                obj.born = obj.expires_until - WARD_DURATION   # anello del tempo rimasto
 
     # --- posizioni da disegnare -----------------------------------------------------------
     def interpolate(self, local_time):
@@ -256,6 +270,9 @@ class OnlineWorld(NetWorld):
 
     def wilds(self):
         return [e for e in self.entities.values() if isinstance(e, Wild)]
+
+    def wards(self):
+        return [e for e in self.entities.values() if isinstance(e, Ward)]
 
     def combatants(self):
         return [e for e in self.entities.values()

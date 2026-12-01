@@ -558,8 +558,10 @@ class ItemEffectsMixin:
         return any(q.team == team and iid in q.items for q in self.world.pokemons())
 
     # --- attivabili ------------------------------------------------------------------
-    def use_item(self, p, slot: int) -> bool:
-        """Attiva l'oggetto nello slot (Mentalerba, Palla Fumo). True se attivato."""
+    def use_item(self, p, slot: int, x: float | None = None,
+                 y: float | None = None) -> bool:
+        """Attiva l'oggetto nello slot (Mentalerba, Palla Fumo). True se attivato.
+        (x, y) = punto mirato, per chi lo usa (Lume Rivelatore; senza: ai piedi)."""
         if not isinstance(p, Pokemon) or not p.alive or not 0 <= slot < len(p.items):
             return False
         iid = p.items[slot]
@@ -605,6 +607,13 @@ class ItemEffectsMixin:
                         and q.pos.dist(p.pos) <= RSHIELD_RADIUS):
                     self._give_shield(p, q, amt, RSHIELD_DUR)
                     self._item_fx(q, "rusted_shield", "Steel", 1.0)
+        elif iid == "control_ward":   # Lume Rivelatore (engine/wards.py)
+            if not self._vision_usable(p) or self.place_ward(
+                    p, "control", p.pos.x if x is None else x,
+                    p.pos.y if y is None else y) is None:
+                return False
+            self._consume_item(p, "control_ward")
+            return True
         elif iid == "ether":   # Etere (consumabile): -4 s alle ricariche tranne la R
             for s_, ms in p.moveset.items():
                 if s_ != "R" and ms.cooldown_remaining > 0.0:

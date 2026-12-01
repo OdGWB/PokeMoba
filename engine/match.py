@@ -20,7 +20,7 @@ from pathlib import Path
 import config
 from . import evolution, skills
 from .bot_direct import direct_step
-from .entities import Core, Minion, Pillar, Pokemon, Structure, Unit, Wild
+from .entities import Core, Minion, Pillar, Pokemon, Structure, Unit, Ward, Wild
 from .grid import TILE_BUSH, TILE_PILLAR, TILE_RIVER, _native
 from .moves import Move
 from .items import ITEM_SLOTS, ItemCatalog
@@ -41,6 +41,7 @@ from .seals import SealsMixin
 from .lines import LINE_MIXINS, bot_cast_names, hook_names
 from .bot_params import DEFAULT_BOT_PARAMS, BotParams
 from .smite import SmiteMixin, smite_damage
+from .wards import WardsMixin
 from .basic_attack import (ACQUIRE_EXTRA, AMOVE_DROP_EXTRA, AMOVE_EXTRA, AS_CAP,
                            IDLE_CHASE_LEASH, BasicAttackMixin)
 from .spiritomb import PASSIVE_ID as SPIRITOMB_PASSIVE
@@ -193,7 +194,7 @@ CAST_ANIMS = {"projectile": "Shoot", "bubble": "Shoot",
             "incinbully": "Charge", "incinropes": "Hop", "incinlariat": "Rotate",
             "incingrab": "Swing"}
 
-class Match(*LINE_MIXINS, BasicAttackMixin, SmiteMixin, ItemEffectsMixin, BotPlanMixin,
+class Match(*LINE_MIXINS, BasicAttackMixin, SmiteMixin, WardsMixin, ItemEffectsMixin, BotPlanMixin,
             BotUtilityMixin, SurrenderMixin, SealsMixin, HighDenMixin):
     def __init__(self, world, map_data):
         self.world = world
@@ -249,6 +250,7 @@ class Match(*LINE_MIXINS, BasicAttackMixin, SmiteMixin, ItemEffectsMixin, BotPla
             getattr(self, name)()
         self._init_basic_attack()   # attacco base: proiettili a ricerca
         self.vision = VisionSystem(self.world.grid)
+        self._init_wards()          # lumi e slot visione
         self._build_structures()
         self._tower_lanes = {}
         for e in self.world.structures():
@@ -307,6 +309,7 @@ class Match(*LINE_MIXINS, BasicAttackMixin, SmiteMixin, ItemEffectsMixin, BotPla
         if self.winner is not None:
             return
         self._combat_hash.rebuild(self.world.combatants())
+        self._update_wards(dt)       # lumi: scadenze, rivelati/accecati, cariche
         # Visione per entrambe le squadre (ricalcolo solo al cambio tile): la usano
         # i bot per ingaggiare solo nemici realmente visibili, e il client per la
         # nebbia. In Fase 5 il server la userà per filtrare gli snapshot.
@@ -319,6 +322,7 @@ class Match(*LINE_MIXINS, BasicAttackMixin, SmiteMixin, ItemEffectsMixin, BotPla
         self._update_recall(dt)
         self._update_waves(dt)
         self._update_ai(dt)
+        self._update_ward_attacks(dt)  # colpi ai lumi e lumi dei bot
         self._update_submerge(dt)    # SUB: riemersione (prima dei cast)
         self._update_air_landings(dt)  # Rimbalzo: atterraggio dopo il salto (prima dei cast)
         self._update_casts(dt)       # esecuzione mosse Q/W/E/R
@@ -606,6 +610,11 @@ class Match(*LINE_MIXINS, BasicAttackMixin, SmiteMixin, ItemEffectsMixin, BotPla
         if p.order == "attack":
             # Clic su un nemico: lo insegue finché non è a portata, poi attacca.
             t = self.world.get(p.order_target_id) if p.order_target_id is not None else None
+            if isinstance(t, Ward):
+                if self._ward_attackable(p, t):
+                    self._ward_attack(p, t, dt)    # lumi: ciclo a parte (engine/wards.py)
+                    return
+                t = None                       # sparito: l'ordine finisce
             lk = self._lock_state(p, t)
             if lk and not self._chase_stalled(p, t):
                 if lk == 1:
@@ -615,13 +624,18 @@ class Match(*LINE_MIXINS, BasicAttackMixin, SmiteMixin, ItemEffectsMixin, BotPla
                     p.target_id = None
                     self._chase_ghost(p, t, dt)
                 return
-            if t is not None and getattr(t, "alive", False):
+            last = self._last_seen_spot(p, t) if not lk else None
+            if t is not None and getattr(t, "alive", False) and last is None:
                 self.skip_chase(p, t.id)   # irraggiungibile: da fermo non lo si reinsegue
             p.order = "idle"          # morto, sparito nella nebbia o irraggiungibile: smetti
             p.order_target_id = None
             p.idle_anchor = None
             p.target_id = None
             p.stop()
+            if last is not None:      # sparito dietro un muro: si va dove lo si e' visto
+                p.order = "move"
+                p.order_point = p.move_dest = last
+                return
 
         reach = self._auto_reach(p) + p.radius
         if p.order == "attackmove":
@@ -740,7 +754,7 @@ class Match(*LINE_MIXINS, BasicAttackMixin, SmiteMixin, ItemEffectsMixin, BotPla
         """0 = nessun aggancio, 1 = bersaglio valido e visto, 2 = visto fino a un attimo
         fa (si continua a muoversi verso di lui ma NON lo si colpisce nella nebbia)."""
         if self._aa_target_ok(p, t, champs_only):
-            self._lock_seen[p.id] = (t.id, self.time)
+            self._lock_seen[p.id] = (t.id, self.time, Vec2(t.pos.x, t.pos.y))
             return 1
         if (t is None or not getattr(t, "alive", False) or t.team == p.team
                 or (champs_only and not isinstance(t, Pokemon))
@@ -748,6 +762,20 @@ class Match(*LINE_MIXINS, BasicAttackMixin, SmiteMixin, ItemEffectsMixin, BotPla
             return 0
         e = self._lock_seen.get(p.id)
         return 2 if e is not None and e[0] == t.id and self.time - e[1] <= self.LOCK_GRACE else 0
+
+    def _last_seen_spot(self, p, t):
+        """Ultimo punto in cui si e' visto il bersaglio dell'ordine di attacco, se
+        e' solo sparito dalla vista (vivo e bersagliabile) e non ci si e' gia'
+        arrivati; altrimenti None."""
+        e = self._lock_seen.get(p.id)
+        if (e is None or t is None or e[0] != t.id or not getattr(t, "alive", False)
+                or t.team == p.team
+                or (isinstance(t, Pokemon)
+                    and (t.untargetable_until > self.time or t.submerged))
+                or p.pos.dist(e[2]) <= 0.5):
+            return None
+        del self._lock_seen[p.id]
+        return e[2]
 
     def _chase_ghost(self, p, t, dt: float) -> None:
         if self._within_attack(p, t):
@@ -2166,6 +2194,7 @@ class Match(*LINE_MIXINS, BasicAttackMixin, SmiteMixin, ItemEffectsMixin, BotPla
             if st["shop_cd"] <= 0.0:
                 st["shop_cd"] = 1.5
                 self._bot_buy(p)
+                self._bot_buy_vision(p)
 
     def _bot_buy(self, p) -> None:
         """Compra il prossimo pezzo dell'albero dei consigliati: l'oggetto se basta

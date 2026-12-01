@@ -136,6 +136,9 @@ class NetMatchScene(MatchMenuMixin):
                     kind, val = action
                     if kind == "buy":
                         self.client.send_buy(val)
+                    elif kind == "trinket":
+                        if hasattr(self.client, "send_trinket"):
+                            self.client.send_trinket(val)
                     else:
                         self.client.send_sell(val)
             elif ev.type == pygame.KEYDOWN and ev.key == keybinds.key("camera"):
@@ -145,14 +148,16 @@ class NetMatchScene(MatchMenuMixin):
             elif ev.type == pygame.KEYDOWN and ev.key == keybinds.key("smite"):
                 self.client.send_smite()
             elif ev.type == pygame.KEYDOWN and ev.key == keybinds.key("vision"):
-                if hasattr(self.client, "send_use_key"):   # la vecchia LAN non ce l'ha
-                    self.client.send_use_key()
+                if hasattr(self.client, "send_vision"):    # la vecchia LAN non ce l'ha
+                    self.client.send_vision(*self._tile(pygame.mouse.get_pos()))
             elif ev.type == pygame.KEYDOWN and ev.key in (pygame.K_1, pygame.K_2) \
                     and self._pending() and self._near_base():
                 slot = self._pending()[0]
                 self.client.send_choose(slot, 0 if ev.key == pygame.K_1 else 1)
             elif ev.type == pygame.KEYDOWN and ev.key in ITEM_KEYS:
-                self.client.send_use_item(ITEM_KEYS[ev.key])   # oggetto attivabile dello slot
+                if hasattr(self.client, "send_use_item"):  # oggetto attivabile dello slot
+                    self.client.send_use_item(ITEM_KEYS[ev.key],
+                                              *self._tile(pygame.mouse.get_pos()))
             elif (self.minimap is not None and ev.type == pygame.MOUSEBUTTONDOWN
                   and self.minimap.contains(ev.pos)):
                 self._minimap_click(ev)
@@ -473,8 +478,19 @@ class NetMatchScene(MatchMenuMixin):
             gold=int(h.get("gold", 0)), items=list(h.get("items", [])),
             stats=self._info_rows(h, me), alive=not dead, points=h["points"],
             rank_hint="Ctrl+Q/W/E/R", team=self.team, spell=self._spell_view(),
+            vision=self._vision_view(h["level"]),
             key_left=max(0.0, self._me_vis().get("regi_key_until", -1.0)
                          - getattr(self.world, "match_time", 0.0)))
+
+    def _vision_view(self, level):
+        """Slot visione dal "me" dello stato visivo (LAN: niente casella)."""
+        mv = self._me_vis()
+        if "trinket" not in mv:
+            return None
+        return hud.vision_view(mv["trinket"], mv.get("ward_charges", 0),
+                               mv.get("ward_regen_at", -1.0), mv.get("ward_ready_at", 0.0),
+                               mv.get("sweep_ready_at", 0.0), mv.get("sweep_until", -1.0),
+                               level, getattr(self.world, "match_time", 0.0))
 
     def _spell_view(self):
         """Smite dal "me" dello stato visivo (LAN senza stato visivo o non jungler:
@@ -631,7 +647,8 @@ class NetMatchScene(MatchMenuMixin):
             self.shop.draw(surface, font, self.item_catalog, h.get("gold", 0),
                            h.get("items", []), self.pdef.recommended_items or self.pdef.role,
                            near, self._me_vis().get("item_cd", {}), self.world.match_time,
-                           evo=scy_fx.evo_hint(self.world.get(self.your_id)))   # Scyther
+                           evo=scy_fx.evo_hint(self.world.get(self.your_id)),   # Scyther
+                           trinket=self._me_vis().get("trinket"))
         rows = self._score_rows()
         if (rows and pygame.key.get_pressed()[keybinds.key("score")] and self.aiming_slot is None):
             match_ui.draw_scoreboard(surface, rows, self.team, self.world.match_time, icon,

@@ -125,6 +125,28 @@ class FXSystem:
         kw["maxlife"] = kw["life"]
         self.shapes.append(kw)
 
+    def _ward_event(self, e: dict, kind: str) -> None:
+        c = e.get("c")
+        if c is None:
+            return
+        if kind == "ward_place":
+            self._shape(kind="ring", c=c, r0=0.1, r1=0.9, col=(190, 245, 120), life=0.35,
+                        wd=0.14)
+            self._splash(c, 0.5, (190, 245, 120), n=8)
+        elif kind == "ward_hit":
+            a = e.get("a")
+            if a is not None and (a[0] - c[0]) ** 2 + (a[1] - c[1]) ** 2 > 6.0:
+                self._beam(a, c, (240, 240, 200), width=0.25, life=0.14)   # da lontano
+            self._splash(c, 0.4, (255, 235, 170), n=8)
+        elif kind == "ward_break":
+            self._shape(kind="ring", c=c, r0=0.2, r1=1.3, col=(255, 220, 130), life=0.45,
+                        wd=0.2)
+            self._splash(c, 0.9, (200, 230, 140), n=20)
+        elif kind == "ward_sweep":
+            r = e.get("radius", 5.5)
+            self._shape(kind="ring", c=c, r0=0.3, r1=r, col=(240, 100, 90), life=0.5,
+                        wd=0.22)
+
     def spawn_events(self, events: list[dict]) -> None:
         for e in events:
             col = type_color(e.get("mtype", "Normal"))
@@ -138,6 +160,9 @@ class FXSystem:
                 self._aa_hit(e)
                 continue
             if kind == "unit_death":      # gia' gestito da deaths.from_events
+                continue
+            if kind and kind.startswith("ward_"):   # lumi e Spettrosonda
+                self._ward_event(e, kind)
                 continue
             if kind == "gold":
                 self.deaths.add_gold(e, self.me)

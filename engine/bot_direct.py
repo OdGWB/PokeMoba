@@ -6,7 +6,8 @@ Per ogni bot controllato, a ogni tick:
   2. traduce l'azione in comandi veri (sim/commands.py) applicati da sim.Simulation._apply,
      cioe' esattamente come i clic e i tasti di un giocatore (A*, aggancio, richiamo, smite...);
   3. esegue il Pokemon con Match._ai_player, come quello del giocatore.
-Negozio, punti mossa e scelte d'evoluzione restano automatici (come per gli altri bot).
+Negozio, punti mossa, scelte d'evoluzione e lumi restano automatici (come per gli altri bot);
+un lume nemico si rompe solo con l'ordine ("attack", id).
 
 Azione (dict, chiavi facoltative):
   "move": None | "stop" | ("dir", dx, dy) | ("click", x, y) | ("attack", id) | ("amove", x, y)
@@ -97,9 +98,9 @@ class Hands:
             s["mode"], s["click"], s["tgt"] = "stop", None, None     # il richiamo ferma il Pokemon
         if a.get("smite"):
             self._cmd(SmiteCommand, p)
-        if a.get("key"):                         # Chiave Regi (tasto V), dalla 3.2.3
-            from sim.commands import UseKeyCommand
-            self._cmd(UseKeyCommand, p)
+        if a.get("key") and p.regi_key_until > self.match.time:
+            from sim.commands import VisionCommand   # Chiave Regi (tasto V)
+            self._cmd(VisionCommand, p)
         c = a.get("cast")
         if c is not None:
             self._cmd(CastMoveCommand, p, slot=c[0], x=float(c[1]), y=float(c[2]))

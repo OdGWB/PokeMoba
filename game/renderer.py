@@ -15,7 +15,8 @@ import math
 import random
 
 import config
-from engine.entities import Core, Pillar, Pokemon, Structure, Unit
+from engine.wards import SWEEP_RADIUS
+from engine.entities import Core, Pillar, Pokemon, Structure, Unit, Ward
 from engine.grid import (TILE_BUSH, TILE_FLOOR, TILE_JUNGLE_WALL, TILE_LANE,
                          TILE_PUDDLE, TILE_RIVER, TILE_WALL)
 from . import char_fx, deli_fx, spirit_fx
@@ -28,6 +29,7 @@ from .fx_lines import UNIT_OVERLAYS
 from .fx import type_color
 from .roggen_fx import EMBER, ROCK_HI, ROCK_MID, ROCK_OUT, ROCK_SH
 from .map_renderer import MapRenderer
+from . import ward_fx
 from .sprites.animator import SpriteAnimator
 
 # Palette greybox (sostituita dai tileset in futuro).
@@ -35,8 +37,13 @@ COL_BG = (18, 20, 24)
 _TOWER_RANGE_DEFAULT = config.TOWER_RANGE   # tile: fallback gittata (es. in rete)
 AA_RING_LINE = (178, 222, 232, 150)         # gittata del proprio attacco base
 AA_RING_SHADOW = (6, 12, 14, 110)
-_FOG_UNSEEN = (6, 7, 12, 235)    # nebbia: tile mai visto (quasi nero)
-_FOG_SEEN = (8, 10, 16, 110)     # nebbia: tile esplorato ma non visibile ora
+_FOG_RGB = (7, 8, 13)
+_FOG_UNSEEN = 235       # nebbia (alfa): tile mai visto (quasi nero)
+_FOG_SEEN = 116         # nebbia: tile esplorato ma non visibile ora
+_FOG_SUB = 4            # celle di nebbia per lato di tile (pixel da 6 px)
+_FOG_STEP = 29          # gradini di alfa (pixel art, niente sfumature continue)
+_FOG_BAYER = (np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]],
+                       np.float32) + 0.5) / 16.0
 TILE_COLORS = {
     0: (58, 92, 62),     # erba / giungla
     TILE_LANE: (150, 134, 92),    # strada
@@ -140,7 +147,7 @@ class Renderer:
         self._tile_cache: dict = {}   # (ts, tile_type, variant) -> Surface
         self._fog_key = None          # nebbia in cache (camera + versione della visione)
         self._fog_surf = None
-        self._fog_pos = (0, 0)
+        self._fog_tile = (0, 0)
         self._aa_rings: dict = {}      # raggio in px -> anello della gittata dell'AA
         # Mappa statica in layer pre-renderizzati (costruiti al primo draw).
         self.map = MapRenderer(self, tile_size)
@@ -806,40 +813,58 @@ class Renderer:
     def _draw_fog(self, surface, camera, grid, vision, team):
         """Nebbia di guerra: scuro dove non visibile, penombra dove esplorato.
 
-        Si costruisce un'immagine a risoluzione di TILE (numpy, dalle maschere della
-        visione) per i tile che coprono lo schermo e la si scala NEAREST di
-        tile_size: un'operazione sola invece di un fill per tile. Rifatta solo se
-        la camera o la visione cambiano."""
+        La logica della vista e' a tile (le ombre dei muri farebbero scalini
+        grossi): l'alfa dei tile che coprono lo schermo si porta a 4 celle per
+        tile, si ammorbidisce, si quantizza in pochi gradini con retino di Bayer e
+        si scala NEAREST. Rifatta solo se la camera o la visione cambiano."""
         ts = self.tile_size
         W, H = surface.get_size()
         ox, oy = camera.ox, camera.oy
-        key = (ox, oy, W, H, team, id(vision), vision.version.get(team, 0))
+        key = (ox // ts, oy // ts, W, H, team, id(vision), vision.version.get(team, 0))
         if key != self._fog_key:
             self._fog_key = key
-            tx0, ty0 = ox // ts, oy // ts
-            tx1, ty1 = (ox + W) // ts + 1, (oy + H) // ts + 1
-            nw, nh = tx1 - tx0, ty1 - ty0
-            img = np.empty((nh, nw, 4), dtype=np.uint8)
-            img[:] = _FOG_UNSEEN                              # non esplorato (quasi nero)
+            # Un tile di margine per lato: serve alla sfumatura ai bordi.
+            tx0, ty0 = ox // ts - 1, oy // ts - 1
+            nw, nh = W // ts + 4, H // ts + 4
+            alpha = np.full((nh, nw), _FOG_UNSEEN, np.float32)    # non esplorato
             gx0, gy0 = max(0, tx0), max(0, ty0)
-            gx1, gy1 = min(grid.width, tx1), min(grid.height, ty1)
+            gx1, gy1 = min(grid.width, tx0 + nw), min(grid.height, ty0 + nh)
             if gx0 < gx1 and gy0 < gy1:
-                sub = img[gy0 - ty0:gy1 - ty0, gx0 - tx0:gx1 - tx0]
+                sub = alpha[gy0 - ty0:gy1 - ty0, gx0 - tx0:gx1 - tx0]
                 exp = vision.explored.get(team)
                 if exp is not None:
                     sub[exp.mask[gy0:gy1, gx0:gx1]] = _FOG_SEEN   # esplorato: penombra
                 vis = vision.visible_tiles.get(team)
                 if vis is not None:
                     sub[vis.mask[gy0:gy1, gx0:gx1]] = 0          # pienamente visibile
-            # convert_alpha PRIMA di scalare: col formato grezzo di frombuffer sia la
-            # scala sia il blit passano dalla conversione lenta (~7 ms contro ~0,6).
-            small = pygame.image.frombuffer(img.tobytes(), (nw, nh), "RGBA").convert_alpha()
-            size = (nw * ts, nh * ts)
+            small = self._fog_image(alpha)
+            size = (small.get_width() * ts // _FOG_SUB, small.get_height() * ts // _FOG_SUB)
             if self._fog_surf is None or self._fog_surf.get_size() != size:
                 self._fog_surf = pygame.Surface(size, pygame.SRCALPHA).convert_alpha()
             pygame.transform.scale(small, size, self._fog_surf)
-            self._fog_pos = (tx0 * ts - ox, ty0 * ts - oy)
-        surface.blit(self._fog_surf, self._fog_pos)
+            self._fog_tile = (tx0, ty0)
+        tx0, ty0 = self._fog_tile
+        surface.blit(self._fog_surf, (tx0 * ts - ox, ty0 * ts - oy))
+
+    @staticmethod
+    def _fog_image(alpha):
+        """Alfa per tile -> immagine RGBA a _FOG_SUB celle per tile, coi bordi
+        arrotondati e a gradini."""
+        a = alpha.repeat(_FOG_SUB, 0).repeat(_FOG_SUB, 1)
+        for _ in range(2):                      # media mobile 3x3, due passate
+            p = np.pad(a, 1, mode="edge")
+            a = (p[:-2, 1:-1] + p[1:-1, 1:-1] + p[2:, 1:-1]) / 3.0
+            p = np.pad(a, 1, mode="edge")
+            a = (p[1:-1, :-2] + p[1:-1, 1:-1] + p[1:-1, 2:]) / 3.0
+        h, w = a.shape
+        bayer = np.tile(_FOG_BAYER, (h // 4 + 1, w // 4 + 1))[:h, :w]
+        a = np.clip(np.floor(a / _FOG_STEP + bayer) * _FOG_STEP, 0, _FOG_UNSEEN)
+        img = np.empty((h, w, 4), dtype=np.uint8)
+        img[..., :3] = _FOG_RGB
+        img[..., 3] = a.astype(np.uint8)
+        # convert_alpha PRIMA di scalare: col formato grezzo di frombuffer sia la
+        # scala sia il blit passano dalla conversione lenta (~7 ms contro ~0,6).
+        return pygame.image.frombuffer(img.tobytes(), (w, h), "RGBA").convert_alpha()
 
     def _draw_respawns(self, surface, camera, respawning):
         """Marcatore di respawn alla base: un anello che si riempie col tempo."""
@@ -913,10 +938,27 @@ class Renderer:
             if x0 - 2 <= pl.pos.x <= x1 + 2 and y0 - 2 <= pl.pos.y <= y1 + 2:
                 drawables.append(pl)
 
+        # Spettrosonda attiva: scansione a terra attorno a chi la usa.
+        for u in drawables:
+            if isinstance(u, Pokemon) and getattr(u, "sweep_until", -1.0) > now:
+                gx, gy = camera.world_to_screen(u.pos.x * ts, u.pos.y * ts)
+                ward_fx.draw_sweep(surface, gx, gy, now, SWEEP_RADIUS, ts)
+        # Lumi: i propri sempre, quelli nemici solo se visti (o scoperti).
+        for w in getattr(world, "wards", lambda: ())():
+            if (w.alive and x0 - 2 <= w.pos.x <= x1 + 2 and y0 - 2 <= w.pos.y <= y1 + 2
+                    and (w.team == player_team or vision is None
+                         or vision.is_enemy_visible(player_team, w.id))):
+                drawables.append(w)
+
         for e in sorted(drawables, key=lambda it: it.pos.y):
             gx, gy = camera.world_to_screen(e.pos.x * ts, e.pos.y * ts)
             if isinstance(e, Pillar):
                 self._draw_pillar(surface, e, gx, gy, now)
+            elif isinstance(e, Ward):
+                img, bx, by = ward_fx.draw_ward(surface, e, gx, gy, now, player_team)
+                if e.team != player_team:      # cliccabile: ordine di attacco
+                    target_pick.record(e.id, e.pos.y, [(img, bx, by,
+                                       img.get_bounding_rect().move(bx, by))], pox, poy)
             elif isinstance(e, Structure):
                 self._draw_structure(surface, e, gx, gy, now)
                 if e.alive:

@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import dataclasses
 
-from engine.entities import Minion, Pokemon, Wild
+from engine.entities import Minion, Pokemon, Ward, Wild
 from engine.lines import net_table
 
 SLOTS = ["Q", "W", "E", "R"]
@@ -57,7 +57,10 @@ UNIT_FLAGS = {"air_z": 0.0, "sand_radius": 0.0, "invisible": False, "submerged":
 ME_FIELDS = tuple(dict.fromkeys((
     "passive_id", "soul_charges", "inversion_stacks", "muta_cd_until", "muta_cd_max",
     "form_until", "sandstorm_boost_until", "sand_radius", "recalling", "recall_until",
-    "respawn_timer", "regi_key_until", "is_jungler", "smite_charges", "smite_regen_at", "smite_ready_at", *net_table("me"))))
+    "respawn_timer", "regi_key_until", "is_jungler", "smite_charges", "smite_regen_at", "smite_ready_at",
+    "trinket", "ward_charges", "ward_regen_at", "ward_ready_at", "sweep_ready_at",
+    "sweep_until",   # slot visione
+    *net_table("me"))))
 
 _timer_fields: dict = {}
 
@@ -96,7 +99,7 @@ def capture_visual(match, team: int, player=None) -> dict:
 
     units = {}
     for e in world.entities.values():
-        if isinstance(e, (Pokemon, Minion, Wild)) and e.alive and (
+        if isinstance(e, (Pokemon, Minion, Wild, Ward)) and e.alive and (
                 e.team == team or vis.is_enemy_visible(team, e.id)):
             st = _unit_state(e, now)
             if st:

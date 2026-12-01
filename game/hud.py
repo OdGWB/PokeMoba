@@ -158,6 +158,7 @@ class PlayerView:
     rank_hint: str = "clic sul + o Ctrl+tasto"
     team: int = 0
     spell: SpellView | None = None
+    vision: object = None   # VisionView: strumento dello slot visione
     key_left: float = 0.0        # secondi per usare la Chiave Regi (0 = non ce l'ha)
 
 
@@ -457,6 +458,80 @@ def draw_vision_slot(surface, r: pygame.Rect, left: float) -> None:
          (255, 120, 100) if left < 30 else GOLD, bold=True, center=True)
 
 
+@dataclass
+class VisionView:
+    """Strumento dello slot visione (engine/wards.py), uguale offline e online."""
+    kind: str = "ward"           # "ward" | "sweeper"
+    charges: int = 0             # Lume: cariche pronte
+    max_charges: int = 2
+    next_left: float = 0.0       # Lume: secondi alla prossima carica
+    next_frac: float = 0.0       #   quanta parte della ricarica e' fatta
+    cd_left: float = 0.0         # secondi prima di poterlo usare
+    cd_frac: float = 0.0         #   quanta parte dell'attesa resta
+    active_left: float = 0.0     # Spettrosonda in funzione
+
+
+def vision_view(kind, charges, regen_at, ready_at, sweep_ready_at, sweep_until, level,
+                now) -> VisionView:
+    from engine import wards
+    v = VisionView(kind=kind, charges=int(charges), max_charges=wards.WARD_CHARGES)
+    if kind == wards.SPETTROSONDA:
+        v.cd_left = max(0.0, sweep_ready_at - now)
+        v.cd_frac = min(1.0, v.cd_left / wards.sweep_cooldown(level))
+        v.active_left = max(0.0, sweep_until - now)
+        return v
+    if regen_at >= 0.0 and v.charges < v.max_charges:
+        v.next_left = max(0.0, regen_at - now)
+        v.next_frac = 1.0 - min(1.0, v.next_left / wards.ward_recharge(level))
+    if v.charges <= 0:
+        v.cd_left, v.cd_frac = v.next_left, 1.0 - v.next_frac
+    else:
+        v.cd_left = max(0.0, ready_at - now)
+        v.cd_frac = min(1.0, v.cd_left / wards.WARD_LOCK)
+    return v
+
+
+def draw_trinket(surface, r: pygame.Rect, v: VisionView) -> None:
+    """Slot visione con il Lume o la Spettrosonda: icona, tasto, attesa, cariche."""
+    from . import keybinds, ward_fx
+    from engine.wards import TRINKET_NAMES
+    panel(surface, r.inflate(16, 16).move(0, 4))
+    pygame.draw.rect(surface, PANEL_IN, r, border_radius=5)
+    img = ward_fx.icon(v.kind, r.w - 4)
+    surface.blit(img, (r.x + 2, r.y + 2))
+    if v.cd_left > 0.0:
+        h = max(1, int(r.h * v.cd_frac))
+        veil = pygame.Surface((r.w, h), pygame.SRCALPHA)
+        veil.fill((6, 8, 12, 180))
+        surface.blit(veil, (r.x, r.bottom - h))
+        t = f"{v.cd_left:.0f}" if v.cd_left >= 1.0 else f"{v.cd_left:.1f}"
+        text(surface, t, (r.centerx, r.centery - 9), 15, (255, 255, 255), bold=True,
+             center=True)
+    if v.active_left > 0.0:
+        pygame.draw.rect(surface, (255, 120, 100), r, 3, border_radius=5)
+    else:
+        usable = v.cd_left <= 0.0 and (v.kind != "ward" or v.charges > 0)
+        pygame.draw.rect(surface, TRIM_HI if usable else (64, 68, 80), r, 2, border_radius=5)
+    lab = keybinds.key_name("vision")[:4]
+    kr = pygame.Rect(r.x - 3, r.y - 3, max(13, font(11, True).size(lab)[0] + 5), 13)
+    pygame.draw.rect(surface, (10, 12, 16), kr, border_radius=3)
+    pygame.draw.rect(surface, TRIM, kr, 1, border_radius=3)
+    text(surface, lab, (kr.centerx, kr.y + 1), 11, GOLD, bold=True, center=True, shadow=False)
+    if v.kind == "ward":        # cariche: pallini; barretta della prossima
+        for k in range(v.max_charges):
+            c = (r.centerx - (v.max_charges - 1) * 6 + k * 12, r.bottom + 6)
+            pygame.draw.circle(surface, (0, 0, 0), c, 4)
+            pygame.draw.circle(surface, (170, 245, 90) if k < v.charges else (58, 58, 66), c, 3)
+        if v.charges < v.max_charges:
+            pr = pygame.Rect(r.x + 3, r.bottom + 12, r.w - 6, 3)
+            pygame.draw.rect(surface, (22, 24, 30), pr)
+            pygame.draw.rect(surface, (110, 180, 70),
+                             (pr.x, pr.y, int(pr.w * v.next_frac), pr.h))
+    size = 10 if font(10, False).size(TRINKET_NAMES[v.kind])[0] <= r.w + 12 else 9
+    text(surface, TRINKET_NAMES[v.kind], (r.centerx, r.bottom + 17), size, DIM, center=True,
+         shadow=False)
+
+
 def draw_bar(surface, pv: PlayerView, slots: list, type_color, item_icon=None,
              right_limit=None) -> BarLayout:
     """Barra in basso. `item_icon(iid, size)` -> Surface (icone del negozio)."""
@@ -564,10 +639,13 @@ def draw_bar(surface, pv: PlayerView, slots: list, type_color, item_icon=None,
     if pv.spell is not None:
         sx = ix + 3 * ITEM + 2 * ITEM_GAP + 10
         draw_spell(surface, pygame.Rect(sx + 2, R.y + 14, SPELL, SPELL), pv.spell)
-    if pv.key_left > 0:              # Chiave Regi: a sinistra della barra (sopra ci
-        draw_vision_slot(surface,    # sono i popup delle evoluzioni)
-                         pygame.Rect(max(10, R.x - SPELL - 16), R.y + 14, SPELL, SPELL),
-                         pv.key_left)
+    # Slot visione: a sinistra della barra (sopra ci sono i popup delle
+    # evoluzioni). La Chiave Regi, finche' la si porta, prende il posto del lume.
+    vr = pygame.Rect(max(10, R.x - SPELL - 16), R.y + 14, SPELL, SPELL)
+    if pv.key_left > 0:
+        draw_vision_slot(surface, vr, pv.key_left)
+    elif pv.vision is not None:
+        draw_trinket(surface, vr, pv.vision)
     # punti mossa da spendere: targhetta sopra la barra
     if pv.points > 0:
         msg = f"+{pv.points} punto mossa" if pv.points == 1 else f"+{pv.points} punti mossa"

@@ -193,6 +193,15 @@ class Pokemon(Unit):
     sea_shield_ready_at: float = -1.0    # ArcheoKyogre: ricarica dello scudo
     unown_ready_at: float = -1.0     # Lettere: prossimo piccolo Unown sulle torri
     regi_key_until: float = -1.0     # porta la Chiave Regi fino a qui (slot visione)
+    # Slot visione (engine/wards.py): strumento equipaggiato, cariche e ricariche.
+    trinket: str = "ward"                # "ward" (Lume) | "sweeper" (Spettrosonda)
+    ward_charges: int = 1
+    ward_regen_at: float = -1.0          # prossima carica (-1: piene o da avviare)
+    ward_ready_at: float = 0.0           # pausa tra due lumi
+    sweep_ready_at: float = 0.0          # ricarica della Spettrosonda
+    sweep_until: float = -1.0            # Spettrosonda attiva fino a qui
+    ward_swing_id: int = 0               # lume che si sta colpendo (0 = nessuno)
+    ward_swing_at: float = -1.0          # istante in cui il colpo esce
     sky_rush_until: float = -1.0         # Mega Rayquaza: scatto dopo l'ultimate
     ghost: bool = False                  # attraversa le altre unità (non i muri)
     # Passiva e controlli (CC) / stati speciali
@@ -643,6 +652,21 @@ class Wild(Unit):
     reward_xp: float = 0.0
     reward_gold: int = 0
     color: tuple = (180, 180, 150)
+
+
+@dataclass
+class Ward(Entity, Combatant):
+    """Lume o Lume Rivelatore (engine/wards.py). Da' visione e si rompe a colpi
+    (hp = colpi che restano). Non e' ne' un'unita' ne' una struttura: non entra
+    in combattimento, collisioni, aree d'effetto o bersagli automatici."""
+    kind: str = "ward"               # "ward" (Lume) | "control" (Lume Rivelatore)
+    owner_id: int = 0
+    born: float = 0.0
+    armed_at: float = 0.0            # da qui il Lume e' invisibile ai nemici
+    expires_until: float = -1.0      # scadenza (-1: permanente)
+    hidden: bool = False             # invisibile ai nemici
+    revealed: bool = False           # scoperto da Spettrosonda / Lume Rivelatore
+    disabled: bool = False           # accecato: non da' visione
 
 
 @dataclass

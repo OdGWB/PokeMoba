@@ -336,7 +336,9 @@ def play_at(name: str, pos, cam, vol: float = 1.0) -> None:
 _MOVE_SOUND = {"projectile": "shoot", "area": "boom", "cone": "swing", "beam": "beam",
                "dash": "dash", "blink": "dash", "buff": "buff", "zone": "cast",
                "pillar": "boom", "rockspike": "boom", "storm": "cast", "vortex": "cast",
-               "thunderstrike": "boom", "push": "dash", "pull": "dash"}
+               "thunderstrike": "boom", "push": "dash", "pull": "dash",
+               "ward_place": "cast", "ward_hit": "hit_ranged", "ward_break": "death",
+               "ward_sweep": "buff"}
 
 
 def _pos(e):

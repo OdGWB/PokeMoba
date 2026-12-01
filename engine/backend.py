@@ -9,7 +9,7 @@ from __future__ import annotations
 from . import grid
 
 # Tutto cio' che il gioco usa dell'estensione: una build vecchia non basta.
-REQUIRED = ("GridView", "WalkGrid", "SpatialHash", "VisionScan", "MinionAI",
+REQUIRED = ("GridView", "WalkGrid", "SpatialHash", "MinionAI",
             "BotHelpers", "obstacle_hits", "GridView.step_collide_units")
 
 

@@ -29,10 +29,12 @@ from __future__ import annotations
 import math
 import struct
 
-PROTO_VERSION = 7       # 2: avatar; 3: draft (R_DRAFT/R_PICK); 4: stato visivo (R_VIS); 5: Smite
+PROTO_VERSION = 8       # 2: avatar; 3: draft (R_DRAFT/R_PICK); 4: stato visivo (R_VIS); 5: Smite
                         # 6: ping e chat rapida di squadra (R_TEAM), resa (ACT_SURRENDER)
-                        # 7: custodi della tana alta (neutrali e minion nuovi, ACT_KEY),
+                        # 7: custodi della tana alta (neutrali e minion nuovi, Chiave Regi),
                         #    via dallo snapshot lo stato della tana di Arceus
+                        # 8: lumi (K_WARD), slot visione (ACT_VISION, ACT_TRINKET),
+                        #    punto mirato in ACT_USE
 
 # --- data channel -------------------------------------------------------------
 CH_STATE = 0
@@ -100,8 +102,11 @@ ACT_BUY = 7
 ACT_SELL = 8
 ACT_USE = 9             # attiva l'oggetto di uno slot (Mentalerba, Palla Fumo)
 ACT_SURRENDER = 10      # voto di resa (1 = sì, 0 = no); il primo sì apre la votazione
-ACT_KEY = 11            # attiva la Chiave Regi (slot visione)
-ACTIONS = (ACT_RANK, ACT_CHOOSE, ACT_BUY, ACT_SELL, ACT_USE, ACT_SURRENDER, ACT_KEY)
+ACT_VISION = 11         # tasto V verso (x, y): lume, Spettrosonda o Chiave Regi
+ACT_TRINKET = 12        # cambia lo strumento dello slot visione (indice in TRINKET_KINDS)
+TRINKET_KINDS = ("ward", "sweeper")   # come engine/wards.TRINKETS
+ACTIONS = (ACT_RANK, ACT_CHOOSE, ACT_BUY, ACT_SELL, ACT_USE, ACT_SURRENDER, ACT_VISION,
+           ACT_TRINKET)
 
 # --- tipi di entità --------------------------------------------------------------
 K_POKEMON = 0
@@ -109,6 +114,9 @@ K_MINION = 1
 K_TOWER = 2
 K_CORE = 3
 K_WILD = 4              # neutrali della giungla (campi, leggendario, custodi, Arceus)
+K_WARD = 5              # lume o Lume Rivelatore: hp = colpi che restano
+# `extra` di un lume: somma di questi bit.
+WARD_CONTROL, WARD_REVEALED, WARD_DISABLED, WARD_HIDDEN = 1, 2, 4, 8
 
 # Significato del campo `extra` per tipo di entità.
 #   Pokémon: numero di dex (forma attuale)   Torre: tier
@@ -802,12 +810,20 @@ def enc_action(seq, kind, **f) -> bytes:
         w.u8(f["slot"]).u8(f["index"])
     elif kind == ACT_BUY:
         w.s(f["item_id"], 48)
-    elif kind in (ACT_SELL, ACT_USE):
+    elif kind == ACT_SELL:
         w.u8(f["slot"])
+    elif kind == ACT_USE:
+        x, y = f.get("x"), f.get("y")
+        aimed = x is not None and y is not None
+        w.u8(f["slot"]).u8(1 if aimed else 0)
+        if aimed:
+            w.pos(x).pos(y)
     elif kind == ACT_SURRENDER:
         w.u8(1 if f["yes"] else 0)
-    elif kind == ACT_KEY:
-        pass
+    elif kind == ACT_VISION:
+        w.pos(f.get("x", 0.0)).pos(f.get("y", 0.0))
+    elif kind == ACT_TRINKET:
+        w.u8(f["index"])
     else:
         raise ValueError(f"azione sconosciuta {kind}")
     return w.bytes()
@@ -823,12 +839,18 @@ def dec_action(data) -> dict:
         out["slot"] = r.u8(); out["index"] = r.u8()
     elif k == ACT_BUY:
         out["item_id"] = r.s()
-    elif k in (ACT_SELL, ACT_USE):
+    elif k == ACT_SELL:
         out["slot"] = r.u8()
+    elif k == ACT_USE:
+        out["slot"] = r.u8()
+        if r.u8() & 1:
+            out["x"] = r.pos(); out["y"] = r.pos()
     elif k == ACT_SURRENDER:
         out["yes"] = bool(r.u8())
-    elif k == ACT_KEY:
-        pass
+    elif k == ACT_VISION:
+        out["x"] = r.pos(); out["y"] = r.pos()
+    elif k == ACT_TRINKET:
+        out["index"] = r.u8()
     else:
         raise ProtocolError(f"azione sconosciuta {k}")
     return out

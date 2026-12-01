@@ -60,6 +60,24 @@ class TestBotDirect(unittest.TestCase):
         self.run_for(6.0, {"move": ("click", 30.5, 40.5)})
         self.assertLess(self.p.pos.dist(Vec2(30.5, 40.5)), 0.8)
 
+    def ward(self, pos, team):
+        return self.world.spawn_ward(pos, team, "control", owner_id=0, hp=4, vision=6.0,
+                                     born=0.0, armed_at=0.0, expires_until=-1.0)
+
+    def test_key_without_regi_key_places_no_ward(self):
+        self.p.ward_ready_at = 1e9      # esclude i lumi automatici dei bot
+        self.p.ward_charges = 1
+        before = len(self.world.wards())
+        self.run_for(0.2, {"key": True})
+        self.assertEqual((len(self.world.wards()), self.p.ward_charges), (before, 1))
+
+    def test_enemy_ward_is_broken_only_on_order(self):
+        w = self.ward(Vec2(22.5, 47.5), 1)
+        self.run_for(1.0)
+        self.assertEqual((w.hp, self.p.pos.x), (4, 20.5))   # nessuna deviazione
+        self.run_for(1.5, {"move": ("attack", w.id)})
+        self.assertLess(w.hp, 4)
+
     def test_attack_order_hits_target(self):
         e = self.foe(Vec2(24.5, 47.5))
         hp = e.hp

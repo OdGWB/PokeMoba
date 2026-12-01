@@ -10,13 +10,14 @@ non può leggere dai pacchetti dove si nasconde il nemico.
 """
 from __future__ import annotations
 
-from engine.entities import Core, Minion, Pokemon, Structure, Wild
+from engine.entities import Core, Minion, Pokemon, Structure, Ward, Wild
 from engine.high_den import UNOWN_FORMS
 from engine.jungle import WEATHER_CODE
 
 from .protocol import (EF_ALIVE, EF_DISCONNECTED, EF_MOVING, K_CORE, K_MINION,
-                       K_POKEMON, K_TOWER, K_WILD, ME_ALIVE, ME_CAN_MOVE, ME_HAS_ACK,
+                       K_POKEMON, K_TOWER, K_WARD, K_WILD, ME_ALIVE, ME_CAN_MOVE, ME_HAS_ACK,
                        ME_MOVING, MINION_TYPES, WILD_KINDS, WILD_WEATHERS,
+                       WARD_CONTROL, WARD_DISABLED, WARD_HIDDEN, WARD_REVEALED,
                        facing_to_angle, q_pos)
 
 SLOTS = ["Q", "W", "E", "R"]
@@ -38,6 +39,12 @@ def _entity(e, flags_extra=0):
     elif isinstance(e, Pokemon):
         kind = K_POKEMON
         extra = 292 if getattr(e, "form", "") == "shedinja" else int(e.dex)
+    elif isinstance(e, Ward):
+        kind = K_WARD
+        extra = ((WARD_CONTROL if e.kind == "control" else 0)
+                 | (WARD_REVEALED if e.revealed else 0)
+                 | (WARD_DISABLED if e.disabled else 0)
+                 | (WARD_HIDDEN if e.hidden else 0))
     elif isinstance(e, Wild):
         kind = K_WILD
         k = WILD_KINDS.index(e.kind) if e.kind in WILD_KINDS else 0
@@ -67,7 +74,7 @@ def capture_team(match, team: int, disconnected=frozenset()) -> dict:
     for e in match.world.entities.values():
         if isinstance(e, Structure):
             out[e.id] = _entity(e)          # anche distrutte: resta il moncone
-        elif isinstance(e, (Pokemon, Minion, Wild)) and e.alive:
+        elif isinstance(e, (Pokemon, Minion, Wild, Ward)) and e.alive:
             if e.team == team or vis.is_enemy_visible(team, e.id):
                 out[e.id] = _entity(e, EF_DISCONNECTED if e.id in disconnected else 0)
     return out

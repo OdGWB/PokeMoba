@@ -23,7 +23,7 @@ from engine.world import World
 from sim.commands import (BuyItemCommand, ChooseUpgradeCommand, MoveCommand,
                           RankMoveCommand, RecallCommand, SellItemCommand, SmiteCommand,
                           SurrenderVoteCommand,
-                          UseItemCommand, UseKeyCommand)
+                          TrinketCommand, UseItemCommand, VisionCommand)
 from sim.simulation import Simulation
 
 from ..camera import Camera
@@ -337,9 +337,10 @@ class MatchScene(MatchMenuMixin):
                 self.sim.queue_command(SmiteCommand(seq=50_000 + self._menu_seq,
                                                     entity_id=self.player.id))
             elif ev.type == pygame.KEYDOWN and ev.key == keybinds.key("vision"):
-                self._menu_seq += 1      # Chiave Regi: evoca Regigigas
-                self.sim.queue_command(UseKeyCommand(seq=50_000 + self._menu_seq,
-                                                     entity_id=self.player.id))
+                self._menu_seq += 1      # slot visione: lume verso il mouse
+                x, y = self._mouse_tile()   # (o Spettrosonda / Chiave Regi)
+                self.sim.queue_command(VisionCommand(seq=50_000 + self._menu_seq,
+                                                     entity_id=self.player.id, x=x, y=y))
             elif ev.type == pygame.KEYDOWN and ev.key == keybinds.key("recall"):
                 self._menu_seq += 1
                 self.sim.queue_command(RecallCommand(seq=50_000 + self._menu_seq,
@@ -356,11 +357,13 @@ class MatchScene(MatchMenuMixin):
                     slot=slot, index=idx))
             elif (ev.type == pygame.KEYDOWN and ev.key in ITEM_KEYS
                   and self.match is not None):
-                # Tasti 1-6: attiva l'oggetto dello slot (Mentalerba, Palla Fumo).
+                # Tasti 1-6: attiva l'oggetto dello slot (Mentalerba, Palla Fumo;
+                # il Lume Rivelatore va verso il mouse).
                 self._menu_seq += 1
+                x, y = self._mouse_tile()
                 self.sim.queue_command(UseItemCommand(seq=60_000 + self._menu_seq,
                                                       entity_id=self.player.id,
-                                                      slot=ITEM_KEYS[ev.key]))
+                                                      slot=ITEM_KEYS[ev.key], x=x, y=y))
             elif (ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1
                   and self._skillbar_click(ev.pos)):
                 pass   # clic consumato dalla barra abilità (grado o scelta)
@@ -373,6 +376,11 @@ class MatchScene(MatchMenuMixin):
             self.sim.queue_command(cmd)
         if self.match_menu is not None:
             self._cancel_aim()      # tasto mossa premuto nello stesso frame di ESC
+
+    def _mouse_tile(self) -> tuple:
+        """Punto del mondo (in tile) sotto il cursore."""
+        wx, wy = self.camera.screen_window_to_world(*pygame.mouse.get_pos())
+        return wx / config.TILE_SIZE, wy / config.TILE_SIZE
 
     # --- opzioni in partita (game/ingame_menu.py) ------------------------------
     def _cancel_aim(self) -> None:
@@ -422,6 +430,9 @@ class MatchScene(MatchMenuMixin):
         elif kind == "sell":
             self.sim.queue_command(SellItemCommand(seq=30_000 + self._menu_seq,
                                                    entity_id=self.player.id, slot=val))
+        elif kind == "trinket":
+            self.sim.queue_command(TrinketCommand(seq=30_000 + self._menu_seq,
+                                                  entity_id=self.player.id, kind=val))
 
     def _minimap_click(self, ev) -> None:
         tx, ty = self.minimap.to_world_tile(ev.pos)
@@ -685,6 +696,9 @@ class MatchScene(MatchMenuMixin):
             respawn_left=max(0.0, p.respawn_timer),
             points=skills.available_points(p), team=p.team,
             key_left=max(0.0, p.regi_key_until - self.match.time),
+            vision=hud.vision_view(p.trinket, p.ward_charges, p.ward_regen_at,
+                                   p.ward_ready_at, p.sweep_ready_at, p.sweep_until,
+                                   p.level, self.match.time),
             spell=hud.smite_view(p.smite_charges, p.smite_ready_at, p.smite_regen_at,
                                  self.match.time) if p.is_jungler else None)
 
@@ -810,7 +824,8 @@ class MatchScene(MatchMenuMixin):
         if self.shop.open:
             self.shop.draw(surface, font, self.match.item_catalog, p.gold, p.items,
                            p.rec_items or self.pdef.role, near_base, p.item_cd, self.match.time,
-                           evo=scy_fx.evo_hint(p))   # Scyther: oggetti evolutivi in evidenza
+                           evo=scy_fx.evo_hint(p),   # Scyther: oggetti evolutivi in evidenza
+                           trinket=p.trinket)
         # Tabellone: TAB tenuto premuto (se non si sta mirando: li' TAB cambia polarita').
         if pygame.key.get_pressed()[keybinds.key("score")] and not self.input.aiming_slot:
             match_ui.draw_scoreboard(surface, match_ui.rows_from_world(self.world, p.id),

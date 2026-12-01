@@ -9,7 +9,7 @@ from __future__ import annotations
 import config
 
 from . import movement
-from .entities import Core, Entity, Minion, Pokemon, Structure, Unit, Wild
+from .entities import Core, Entity, Minion, Pokemon, Structure, Unit, Ward, Wild
 from .grid import Grid
 from .moves import build_moveset
 from .spatial import SpatialHash
@@ -130,6 +130,17 @@ class World:
                  weather=weather, plate=plate, form=form, color=color)
         self.add(w)
         return w
+
+    def spawn_ward(self, pos: Vec2, team: int, kind: str, owner_id: int, hp: float,
+                   vision: float, born: float, armed_at: float,
+                   expires_until: float) -> Ward:
+        w = Ward(pos=pos, team=team, kind=kind, owner_id=owner_id, hp=hp, max_hp=hp,
+                 vision=vision, born=born, armed_at=armed_at, expires_until=expires_until)
+        self.add(w)
+        return w
+
+    def wards(self) -> list:
+        return list(self._of_type(Ward))
 
     def wilds(self) -> list:
         return list(self._of_type(Wild))

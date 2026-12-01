@@ -302,8 +302,11 @@ class ClientSession:
     def send_choose(self, slot, index): self._act(P.ACT_CHOOSE, slot=slot, index=index)
     def send_buy(self, item_id): self._act(P.ACT_BUY, item_id=item_id)
     def send_sell(self, slot): self._act(P.ACT_SELL, slot=slot)
-    def send_use_item(self, slot): self._act(P.ACT_USE, slot=slot)
-    def send_use_key(self): self._act(P.ACT_KEY)
+    def send_use_item(self, slot, x=None, y=None):
+        self._act(P.ACT_USE, slot=slot, x=x, y=y)
+    def send_vision(self, x, y): self._act(P.ACT_VISION, x=x, y=y)
+    def send_trinket(self, kind):
+        self._act(P.ACT_TRINKET, index=P.TRINKET_KINDS.index(kind))
     def send_surrender(self, yes=True): self._act(P.ACT_SURRENDER, yes=yes)
 
     def close(self) -> None:

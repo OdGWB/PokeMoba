@@ -17,7 +17,8 @@
     {"id": "honey", "name": "Mielino", "icon": "honey", "category": "starter", "price": 400, "stats": {"hp": 100}, "group": "starter", "note": "+30% danno ai Pokemon neutrali; ogni neutrale sconfitto cura il 6% degli HP max. Dopo il minuto 15 vale solo i +100 HP. Per i jungler. Oggetto iniziale: al massimo uno."},
     {"id": "sitrus_berry", "name": "Baccacedro", "icon": "sitrus-berry", "category": "consumable", "price": 150, "stats": {}, "max_count": 2, "consumable": true, "note": "Massimo 2. Sotto il 30% degli HP si consuma da sola e cura il 20% degli HP max."},
     {"id": "lum_berry", "name": "Baccaprugna", "icon": "lum-berry", "category": "consumable", "price": 150, "stats": {}, "max_count": 2, "consumable": true, "note": "Massimo 2. Si consuma da sola al primo stato alterato subito e lo rimuove."},
-    {"id": "ether", "name": "Etere", "icon": "ether", "category": "consumable", "price": 200, "stats": {}, "max_count": 2, "consumable": true, "active": true, "note": "Massimo 2. Attivabile (si consuma): riduce subito di 4 secondi le ricariche in corso di tutte le mosse tranne l'ultimate."}
+    {"id": "ether", "name": "Etere", "icon": "ether", "category": "consumable", "price": 200, "stats": {}, "max_count": 2, "consumable": true, "active": true, "note": "Massimo 2. Attivabile (si consuma): riduce subito di 4 secondi le ricariche in corso di tutte le mosse tranne l'ultimate."},
+    {"id": "control_ward", "name": "Lume Rivelatore", "icon": "control-ward", "category": "consumable", "price": 75, "stats": {}, "max_count": 2, "consumable": true, "active": true, "note": "Massimo 2. Tasto dello slot: lo pianta verso il cursore. Vede 6 tile, si rompe con 4 colpi, non scade; rivela e acceca i Lumi nemici entro 6 tile. Uno solo in piedi."}
   ],
 
   "intermediate": [

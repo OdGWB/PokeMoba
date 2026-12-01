@@ -17,10 +17,20 @@ from pathlib import Path
 import pygame
 
 from engine.items import ITEM_SLOTS
+from engine.wards import TRINKET_NAMES, TRINKETS
+
+from . import ward_fx
 
 _PANEL_W, _PANEL_H = 640, 500
 _ICON_DIR = Path(__file__).resolve().parents[1] / "assets" / "items"
 _REC_TAB = ("rec", "Consigliati")
+_TRINKET_HELP = {
+    "ward": ("Tasto V: pianta un lume entro 5 tile (anche oltre i muri). Vede 7 tile per "
+             "2 minuti, poi sparisce; dopo 1 s è invisibile ai nemici e si rompe con 3 "
+             "attacchi. 2 cariche, massimo 3 lumi in piedi."),
+    "sweeper": ("Tasto V: per 7 s scopre i lumi nemici entro 5,5 tile: si vedono, si "
+                "possono attaccare e smettono di dare visione. Ricarica 90-60 s."),
+}
 
 # Etichette delle statistiche (chiavi di items.json -> testo, percentuale?).
 _STAT_LABELS = [
@@ -59,6 +69,7 @@ class ShopUI:
         self._buy_rects = []    # (rect, item_id)
         self._sell_rects = []   # (rect, slot)
         self._tab_rects = []    # (rect, tab_id)
+        self._trinket_rects = []   # (rect, strumento dello slot visione)
         self._panel = pygame.Rect(0, 0, _PANEL_W, _PANEL_H)
         self._icons: dict = {}  # (item_id, size) -> Surface
 
@@ -72,6 +83,9 @@ class ShopUI:
             if rect.collidepoint(ev.pos):
                 self.tab = tab
                 return None
+        for rect, kind in self._trinket_rects:
+            if rect.collidepoint(ev.pos):
+                return ("trinket", kind)
         for rect, slot in self._sell_rects:
             if rect.collidepoint(ev.pos):
                 return ("sell", slot)
@@ -125,7 +139,7 @@ class ShopUI:
 
     # --- disegno --------------------------------------------------------------
     def draw(self, surface, font, catalog, gold, owned, recommended, near_base,
-             cooldowns=None, now=0.0, evo=None):
+             cooldowns=None, now=0.0, evo=None, trinket=None):
         """`recommended` = lista di id (o un ruolo: si usano i consigliati del ruolo).
         `evo` = oggetti evolutivi da evidenziare (id -> forma che danno; Scyther)."""
         self._evo = dict(evo or {})
@@ -134,6 +148,7 @@ class ShopUI:
         self._buy_rects.clear()
         self._sell_rects.clear()
         self._tab_rects.clear()
+        self._trinket_rects.clear()
         W, H = surface.get_size()
         self._panel = pygame.Rect((W - _PANEL_W) // 2, (H - _PANEL_H) // 2, _PANEL_W, _PANEL_H)
         p = self._panel
@@ -162,6 +177,9 @@ class ShopUI:
                     surface.blit(t, t.get_rect(center=r.center))
                 self._sell_rects.append((r, i))
             surface.blit(font.render(str(i + 1), True, (130, 130, 145)), (r.x + 2, r.y + 1))
+
+        if trinket is not None:
+            self._draw_trinkets(surface, font, trinket, near_base, p)
 
         # Schede: Consigliati + categorie (due righe).
         tabs = [_REC_TAB] + list(catalog.categories)
@@ -196,9 +214,33 @@ class ShopUI:
                     break
         if hover is not None:
             self._draw_details(surface, font, catalog, hover, p.x + 14, p.bottom - 100, p.w - 28)
+        for rect, kind in self._trinket_rects:
+            if rect.collidepoint((mx, my)):
+                x, y, w = p.x + 14, p.bottom - 100, p.w - 28
+                pygame.draw.line(surface, (80, 80, 92), (x, y - 6), (x + w, y - 6))
+                surface.blit(ward_fx.icon(kind, 32), (x, y))
+                surface.blit(font.render(f"{TRINKET_NAMES[kind]}  (gratis, cambio in base)",
+                                         True, (255, 230, 150)), (x + 40, y + 8))
+                self._blit_wrapped(surface, font, _TRINKET_HELP[kind], x, y + 38, w,
+                                   (215, 210, 150), max_lines=3)
 
         t = font.render("P = chiudi", True, (170, 170, 180))
         surface.blit(t, (p.right - 14 - t.get_width(), p.y + 10))
+
+    def _draw_trinkets(self, surface, font, current, near_base, p):
+        """Scelta dello strumento dello slot visione, a destra degli oggetti."""
+        x = p.right - 14 - 2 * 136 - 2
+        surface.blit(font.render("Slot visione (V)", True, (210, 210, 220)), (x + 92, p.y + 34))
+        for i, kind in enumerate(TRINKETS):
+            r = pygame.Rect(x + i * 138, p.y + 54, 136, 50)
+            sel = kind == current
+            pygame.draw.rect(surface, (70, 64, 34) if sel else (32, 34, 44), r)
+            pygame.draw.rect(surface, (240, 200, 90) if sel else (80, 80, 92), r, 2 if sel else 1)
+            surface.blit(ward_fx.icon(kind, 34), (r.x + 3, r.y + 8))
+            name = self._fit(font, TRINKET_NAMES[kind], r.w - 40)
+            col = (255, 235, 150) if sel else (220, 220, 228) if near_base else (140, 140, 150)
+            surface.blit(font.render(name, True, col), (r.x + 38, r.centery - 8))
+            self._trinket_rects.append((r, kind))
 
     def _draw_details(self, surface, font, catalog, iid, x, y, w):
         it = catalog.get(iid)
