@@ -1153,6 +1153,8 @@ class Renderer:
         col = config.TEAM_COLORS.get(u.team, (200, 200, 200))
         r = int(u.radius * self.tile_size * grow)   # Luna Piena: barra più in alto
         top = gy - 2 * r - 8
+        if "regigigas" in (getattr(u, "kind", ""), getattr(u, "minion_type", "")):
+            top -= r // 3       # sprite alto: la barra sta sopra la testa
         w = max(14, r * 2)
         self._hp_bar(surface, gx, top, max(0.0, u.hp / u.max_hp), col, width=w)
         row = 0

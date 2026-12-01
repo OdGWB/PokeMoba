@@ -41,7 +41,7 @@ TOWER_FRACTIONS = {
     0: [("t3", 0.20, 3), ("t2", 0.33, 2), ("t1", 0.46, 1)],
     1: [("t3", 0.80, 3), ("t2", 0.67, 2), ("t1", 0.54, 1)],
 }
-DENS = {"low": [93, 93], "high": [56, 56]}
+DENS = {"low": [105, 105], "high": [45, 45]}
 
 # Campi minori: definiti nella metà x>y (giungla squadra 1), due quadranti ai lati
 # della mid, sparsi dal fiume alle lane/base. L'altra metà è il simmetrico a 180°.

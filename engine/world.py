@@ -121,12 +121,13 @@ class World:
     def spawn_wild(self, pos: Vec2, kind: str, hp: float, attack_damage: float,
                    attack_range: float, attack_cooldown: float, reward_xp: float,
                    reward_gold: int, radius: float = 0.8, weather: str = "",
-                   plate: str = "", color: tuple = (180, 180, 150)) -> Wild:
+                   plate: str = "", form: str = "",
+                   color: tuple = (180, 180, 150)) -> Wild:
         w = Wild(pos=pos, team=2, kind=kind, hp=hp, max_hp=hp,
                  attack_damage=attack_damage, attack_range=attack_range,
                  attack_cooldown=attack_cooldown, speed=0.0, radius=radius,
                  vision=7.0, reward_xp=reward_xp, reward_gold=reward_gold,
-                 weather=weather, plate=plate, color=color)
+                 weather=weather, plate=plate, form=form, color=color)
         self.add(w)
         return w
 
@@ -173,6 +174,10 @@ class World:
                   for s in self._of_type(Structure)
                   if s.kind == "tower" and s.alive]
         nv = grid.native_view() if movement._STEP_NATIVE and grid._shape_on else None
+        # Chi attraversa le unità (ghost) lo scarta solo il filtro Python di
+        # resolve_collisions: finché ce n'è uno si usa il percorso qui sotto.
+        if nv is not None and any(getattr(u, "ghost", False) for u in movers):
+            nv = None
         if nv is not None and hasattr(nv, "collide_units"):
             # Stesso ciclo in Rust (advance_unit di ogni unita' in ordine, poi le
             # collisioni); chi ha il centro dentro un muro torna al Python. Le

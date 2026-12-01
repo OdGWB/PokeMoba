@@ -130,6 +130,13 @@ _WILD_LEGEND_SPRITES = {
     "wind": ("assets/pokemon/0384", 1.0),  # Rayquaza (sprite molto alto)
 }
 _ARCEUS_SPRITE = ("assets/pokemon/0493", 1.3)
+_REGI_SPRITE = ("assets/pokemon/0486", 1.5)        # custode della tana alta
+_REGI_ALLY_SPRITE = ("assets/pokemon/0486", 1.25)  # evocato con la Chiave Regi
+
+
+def unown_dir(form: str) -> str:
+    """Cartella dello sprite di un Unown (forma: high_den.UNOWN_FORMS)."""
+    return f"assets/pokemon/0201/unown_{form}"
 
 
 # Campi della giungla (lato BLU, il ROSSO e' speculare) con sprite (tile del campo -> (cartella, scala)),
@@ -167,13 +174,20 @@ _CAMP_SPRITES = {**_BLUE_3V3, **_mirrored(_BLUE_3V3, 100),
 
 
 def wild_sprite_group(unit):
-    """Membri di sprite [(cartella, scala, dx, dy), ...] di un neutrale (leggendari e
-    campi con sprite), o None per gli altri (cerchio colorato)."""
+    """Membri di sprite [(cartella, scala, dx, dy), ...] di un neutrale (leggendari,
+    custodi e campi con sprite) o del Regigigas evocato; None per gli altri
+    (cerchio colorato)."""
     kind = getattr(unit, "kind", "")
     if kind == "camp":
         return _CAMP_SPRITES.get((int(unit.pos.x), int(unit.pos.y)))
-    if kind == "arceus":
+    if getattr(unit, "minion_type", "") == "regigigas":
+        d, sc = _REGI_ALLY_SPRITE
+    elif kind == "arceus":
         d, sc = _ARCEUS_SPRITE
+    elif kind == "regigigas":
+        d, sc = _REGI_SPRITE
+    elif kind == "unown":
+        d, sc = unown_dir(unit.form or "a"), 1.25
     elif kind == "meteo" and getattr(unit, "weather", "") in _WILD_LEGEND_SPRITES:
         d, sc = _WILD_LEGEND_SPRITES[unit.weather]
     else:

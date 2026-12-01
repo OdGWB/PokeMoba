@@ -19,9 +19,28 @@ nel menu).
     con STAB, livelli fino al 15.
 - **Giungla viva**:
   - Campi neutrali.
-  - Il **leggendario meteo** dal minuto 5: cambia il meteo e trasforma la giungla
-    in 3 varianti (Sole, Pioggia, Vento).
-  - **Arceus**, dal minuto 15 nella 3v3 e dal 20 nella 5v5, dà il buff *Giudizio*.
+  - Il **leggendario meteo** dal minuto 5: appena compare cambia il meteo e
+    trasforma la giungla in 3 varianti (Sole, Pioggia, Vento). La sua tana è sul
+    fiume, spostata verso la corsia bot.
+  - **Sigilli**: ogni leggendario meteo sconfitto dà alla squadra un bonus
+    permanente che si accumula (Groudon: Attacco e Att. Sp.; Kyogre:
+    rigenerazione degli HP mancanti; Rayquaza: velocità). La prima squadra a 3
+    Sigilli ottiene l'**Archeorisveglio** del terzo: ArcheoGroudon (le mosse
+    fanno eruttare il terreno), ArcheoKyogre (grande scudo sotto metà HP) o Mega
+    Rayquaza (dopo l'ultimate si corre e si attraversano le unità). Poi i
+    leggendari danno solo oro, esperienza e meteo.
+  - **Tana alta**, sul fiume verso la corsia top, aperta dall'inizio. Ospita in
+    sequenza i custodi di Arceus e poi Arceus:
+    - **Unown**: 2 ondate da 4 (2:30 e 6:00 nella 3v3, 3:00 e 7:00 nella 5v5).
+      Ognuno dà alla squadra una **Lettera** (massimo 8): +3% di danno alle torri.
+      Da 4 Lettere, colpire una torre evoca un piccolo Unown che la attacca.
+    - **Regigigas**: una volta sola (9:00-14:00 nella 3v3, 12:00-19:00 nella 5v5).
+      Lascia la **Chiave Regi**: chi la raccoglie ha 4 minuti per evocarlo (tasto
+      V). Dopo il Lentoinizio carica la torre nemica più vicina, le dà una
+      testata (40% degli HP massimi) e sparisce: i nemici possono evitarla solo
+      sconfiggendolo prima.
+    - **Arceus**: dal minuto 15 nella 3v3 e dal 20 nella 5v5, a tana libera; dà il
+      buff *Giudizio*.
   - **Smite** per i jungler.
 - **Oro e negozio**:
   - Catalogo a 3 livelli (`data/items.json`), con effetti in

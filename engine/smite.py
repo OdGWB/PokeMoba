@@ -55,7 +55,7 @@ class SmiteMixin:
             d = p.pos.dist(w.pos)
             if d > SMITE_RANGE + w.radius:
                 continue
-            key = (w.kind == "camp", d)
+            key = (w.kind in ("camp", "unown"), d)
             if bk is None or key < bk:
                 best, bk = w, key
         return best
@@ -82,7 +82,7 @@ class SmiteMixin:
         if wild is None or not wild.alive or wild.hp > smite_damage(p.level):
             return
         import config
-        big = wild.kind != "camp" or wild.max_hp >= config.CAMP_HP * config.CAMP_BIG_MULT * 0.9
+        big = wild.kind not in ("camp", "unown") or wild.max_hp >= config.CAMP_HP * config.CAMP_BIG_MULT * 0.9
         if p.smite_charges >= SMITE_CHARGES or big:
             self.use_smite(p, wild)
 

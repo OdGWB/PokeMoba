@@ -11,6 +11,7 @@ non può leggere dai pacchetti dove si nasconde il nemico.
 from __future__ import annotations
 
 from engine.entities import Core, Minion, Pokemon, Structure, Wild
+from engine.high_den import UNOWN_FORMS
 from engine.jungle import WEATHER_CODE
 
 from .protocol import (EF_ALIVE, EF_DISCONNECTED, EF_MOVING, K_CORE, K_MINION,
@@ -40,8 +41,11 @@ def _entity(e, flags_extra=0):
     elif isinstance(e, Wild):
         kind = K_WILD
         k = WILD_KINDS.index(e.kind) if e.kind in WILD_KINDS else 0
-        wt = WILD_WEATHERS.index(e.weather) if e.weather in WILD_WEATHERS else 0
-        extra = k | (wt << 2)
+        if e.kind == "unown":
+            var = UNOWN_FORMS.index(e.form) if e.form in UNOWN_FORMS else 0
+        else:
+            var = WILD_WEATHERS.index(e.weather) if e.weather in WILD_WEATHERS else 0
+        extra = k | (var << 4)
     else:
         kind = K_MINION
         mt = getattr(e, "minion_type", "melee")
@@ -74,8 +78,7 @@ def capture_global(match) -> tuple:
     return (_hp(cores[0].hp) if 0 in cores else 0,
             _hp(cores[1].hp) if 1 in cores else 0,
             -1 if match.winner is None else int(match.winner),
-            WEATHER_CODE.get(match.jungle.weather, 0),
-            1 if match.jungle._arceus_opened else 0)
+            WEATHER_CODE.get(match.jungle.weather, 0))
 
 
 def _slot_variant(ms) -> int:

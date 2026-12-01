@@ -18,6 +18,7 @@ from types import SimpleNamespace
 import config
 from engine import movement
 from engine.entities import Core, Minion, Pillar, Pokemon, Spirit, Structure, Unit, Wild
+from engine.high_den import UNOWN_FORMS
 from engine.pathfinding import plan_move
 from engine.vec import Vec2
 from net import protocol as P
@@ -26,7 +27,8 @@ from net.visual import ALL_LISTS, MOVING, UNIT_FLAGS, timer_fields
 
 from .networld import NetWorld
 
-_WILD_COLORS = {"camp": (170, 160, 120), "meteo": (220, 180, 80), "arceus": (230, 220, 240)}
+_WILD_COLORS = {"camp": (170, 160, 120), "meteo": (220, 180, 80), "arceus": (230, 220, 240),
+                "unown": (60, 64, 72), "regigigas": (236, 230, 200)}
 
 
 class MovementModel:
@@ -71,6 +73,10 @@ class OnlineWorld(NetWorld):
         self.respawning: list = []
         self.dead: set = set()
         self.me_vis: dict = {}
+        self.seals: tuple = ((), ())      # Sigilli dei leggendari, per squadra
+        self.awakened: int = -1           # squadra con l'Archeorisveglio
+        self.letters: tuple = ((), ())    # Lettere degli Unown, per squadra
+        self.notices: list = []           # avvisi a schermo (Match.visible_notices)
         self._vis = None
         self._vis_units: dict = {}
         self._applied: dict = {}       # eid -> nomi di stato impostati l'ultima volta
@@ -143,9 +149,12 @@ class OnlineWorld(NetWorld):
         elif kind == P.K_CORE:
             obj = Core(id=eid, pos=pos, kind="core")
         else:
-            wk = P.WILD_KINDS[ex & 3] if (ex & 3) < len(P.WILD_KINDS) else "camp"
-            ww = P.WILD_WEATHERS[(ex >> 2) & 3]
-            obj = Wild(id=eid, pos=pos, kind=wk, weather=ww, team=2,
+            k, var = ex & 15, ex >> 4
+            wk = P.WILD_KINDS[k] if k < len(P.WILD_KINDS) else "camp"
+            names = UNOWN_FORMS if wk == "unown" else P.WILD_WEATHERS
+            name = names[var] if var < len(names) else names[0]
+            obj = Wild(id=eid, pos=pos, kind=wk, team=2,
+                       **{"form" if wk == "unown" else "weather": name},
                        color=_WILD_COLORS.get(wk, (180, 180, 150)))
         self.entities[eid] = obj
         return obj
@@ -155,7 +164,7 @@ class OnlineWorld(NetWorld):
         """Stesso formato del vecchio snapshot LAN: NetMatchScene lo legge così."""
         g, h = frame.glob, frame.hud
         out = {"seq": frame.seq, "time": frame.tick * config.TICK_DT, "winner": g[2],
-               "core0": g[0], "core1": g[1], "weather": g[3], "arceus_open": g[4]}
+               "core0": g[0], "core1": g[1], "weather": g[3]}
         if h is None:
             h = (1, 0, 0, 0) + (-1, 0, 0) * 4 + (0, ())
         out.update({"level": h[0], "xp": h[1] / 100.0, "points": h[2], "pending": h[3],
@@ -181,6 +190,10 @@ class OnlineWorld(NetWorld):
             self.respawning = [(Vec2(r[0], r[1]), int(r[2]), r[3]) for r in v.get("respawn", ())]
             self.dead = {int(i) for i in v.get("dead", ())}
             self.me_vis = v.get("me", {})
+            self.seals = tuple(tuple(s) for s in v.get("seals", ((), ())))
+            self.awakened = int(v.get("awakened", -1))
+            self.letters = tuple(tuple(s) for s in v.get("letters", ((), ())))
+            self.notices = v.get("notices", [])
             self._vis_units = v.get("u", {})
             self._applied_for = {}
             self._vis_t = self.match_time

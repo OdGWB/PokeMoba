@@ -29,8 +29,10 @@ from __future__ import annotations
 import math
 import struct
 
-PROTO_VERSION = 6       # 2: avatar; 3: draft (R_DRAFT/R_PICK); 4: stato visivo (R_VIS); 5: Smite
+PROTO_VERSION = 7       # 2: avatar; 3: draft (R_DRAFT/R_PICK); 4: stato visivo (R_VIS); 5: Smite
                         # 6: ping e chat rapida di squadra (R_TEAM), resa (ACT_SURRENDER)
+                        # 7: custodi della tana alta (neutrali e minion nuovi, ACT_KEY),
+                        #    via dallo snapshot lo stato della tana di Arceus
 
 # --- data channel -------------------------------------------------------------
 CH_STATE = 0
@@ -98,20 +100,22 @@ ACT_BUY = 7
 ACT_SELL = 8
 ACT_USE = 9             # attiva l'oggetto di uno slot (Mentalerba, Palla Fumo)
 ACT_SURRENDER = 10      # voto di resa (1 = sì, 0 = no); il primo sì apre la votazione
-ACTIONS = (ACT_RANK, ACT_CHOOSE, ACT_BUY, ACT_SELL, ACT_USE, ACT_SURRENDER)
+ACT_KEY = 11            # attiva la Chiave Regi (slot visione)
+ACTIONS = (ACT_RANK, ACT_CHOOSE, ACT_BUY, ACT_SELL, ACT_USE, ACT_SURRENDER, ACT_KEY)
 
 # --- tipi di entità --------------------------------------------------------------
 K_POKEMON = 0
 K_MINION = 1
 K_TOWER = 2
 K_CORE = 3
-K_WILD = 4              # neutrali della giungla (campi, leggendario, Arceus)
+K_WILD = 4              # neutrali della giungla (campi, leggendario, custodi, Arceus)
 
 # Significato del campo `extra` per tipo di entità.
 #   Pokémon: numero di dex (forma attuale)   Torre: tier
-#   Minion: indice in MINION_TYPES           Neutrale: kind | (meteo << 2)
-MINION_TYPES = ["melee", "caster", "cannon"]
-WILD_KINDS = ["camp", "meteo", "arceus"]
+#   Minion: indice in MINION_TYPES           Neutrale: kind | (variante << 4)
+#   (variante = indice del meteo, o della forma per gli Unown)
+MINION_TYPES = ["melee", "caster", "cannon", "regigigas"]
+WILD_KINDS = ["camp", "meteo", "arceus", "unown", "regigigas"]
 WILD_WEATHERS = ["", "sun", "rain", "wind"]
 
 # --- snapshot ----------------------------------------------------------------------
@@ -341,7 +345,7 @@ class Frame:
         self.seq = seq
         self.tick = tick
         self.ents = ents        # {id: tupla E_*}
-        self.glob = glob        # (core0, core1, winner, weather, arceus)
+        self.glob = glob        # (core0, core1, winner, weather)
         self.hud = hud          # tupla HUD (vedi _w_hud)
         self.me = me            # (x, y, speed_q, flags, ack_seq, ack_tick) o None
         self.keyframe = keyframe
@@ -398,7 +402,7 @@ def enc_snapshot(seq, tick, ents, glob, hud, me, base=None) -> bytes:
         x, y, spd, mf, aseq, atick = me
         w.i16(x).i16(y).u16(spd).u8(mf).u16(aseq).u32(atick)
     if flags & F_GLOBAL:
-        w.u16(glob[0]).u16(glob[1]).i8(glob[2]).u8(glob[3]).u8(glob[4])
+        w.u16(glob[0]).u16(glob[1]).i8(glob[2]).u8(glob[3])
     if flags & F_HUD:
         _w_hud(w, hud)
 
@@ -467,9 +471,9 @@ def dec_snapshot(data, get_base) -> Frame:
     if flags & F_ME:
         me = (r.i16(), r.i16(), r.u16(), r.u8(), r.u16(), r.u32())
     if flags & F_GLOBAL:
-        glob = (r.u16(), r.u16(), r.i8(), r.u8(), r.u8())
+        glob = (r.u16(), r.u16(), r.i8(), r.u8())
     else:
-        glob = base.glob if base is not None else (0, 0, -1, 0, 0)
+        glob = base.glob if base is not None else (0, 0, -1, 0)
     if flags & F_HUD:
         hud = _r_hud(r)
     else:
@@ -802,6 +806,8 @@ def enc_action(seq, kind, **f) -> bytes:
         w.u8(f["slot"])
     elif kind == ACT_SURRENDER:
         w.u8(1 if f["yes"] else 0)
+    elif kind == ACT_KEY:
+        pass
     else:
         raise ValueError(f"azione sconosciuta {kind}")
     return w.bytes()
@@ -821,6 +827,8 @@ def dec_action(data) -> dict:
         out["slot"] = r.u8()
     elif k == ACT_SURRENDER:
         out["yes"] = bool(r.u8())
+    elif k == ACT_KEY:
+        pass
     else:
         raise ProtocolError(f"azione sconosciuta {k}")
     return out

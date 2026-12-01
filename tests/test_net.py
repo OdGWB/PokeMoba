@@ -56,7 +56,7 @@ class TestSequence(unittest.TestCase):
 
 class TestSnapshotDelta(unittest.TestCase):
     def test_roundtrip_and_size(self):
-        glob = (6000, 6000, -1, 0, 0)
+        glob = (6000, 6000, -1, 0)
         hud = (3, 1234, 1, 0) + (0, 1, 0) * 4 + (500, ("potion",))
         me = (P.q_pos(10), P.q_pos(12), 900, P.ME_ALIVE | P.ME_CAN_MOVE, 7, 300)
         ents = {i: _ent(i, i * 0.5) for i in range(1, 60)}

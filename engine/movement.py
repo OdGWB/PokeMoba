@@ -304,7 +304,10 @@ def resolve_collisions(units: list[Unit], grid: Grid, iterations: int = 2,
         spatial = SpatialHash(cell_size=2.0)
     # Chi e' in volo (air_z > 0: lanciato in aria, salti, Taxi Volante) passa
     # sopra le altre unita': non spinge e non viene spinto.
-    units = [u for u in units if getattr(u, "air_z", 0.0) <= 0.0]
+    # Lo stesso chi attraversa le unita' (ghost: Mega Rayquaza), che pero' resta
+    # a terra: muri e torri lo fermano come sempre.
+    units = [u for u in units if getattr(u, "air_z", 0.0) <= 0.0
+             and not getattr(u, "ghost", False)]
     nv = grid.native_view() if grid is not None else None
     if nv is not None:
         # Stesso algoritmo (griglia spaziale da 2 tile, stesso ordine di visita e

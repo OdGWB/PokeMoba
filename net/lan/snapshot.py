@@ -40,7 +40,6 @@ def build_snapshot(match, team: int, your_entity_id: int, snap_seq: int) -> byte
     cores = {c.team: c for c in world.cores()}
     w.hp(cores[0].hp if 0 in cores else 0).hp(cores[1].hp if 1 in cores else 0)
     w.u8(WEATHER_CODE.get(match.jungle.weather, 0))
-    w.u8(1 if match.jungle._arceus_opened else 0)
 
     # Blocco HUD del giocatore destinatario.
     me = world.get(your_entity_id)
@@ -95,7 +94,7 @@ def decode_snapshot(data) -> dict:
     r = Reader(data); r.u8()
     snap = {"seq": r.u32(), "time": r.f32(), "winner": r.i8()}
     snap["core0"] = r.hp(); snap["core1"] = r.hp()
-    snap["weather"] = r.u8(); snap["arceus_open"] = r.u8()
+    snap["weather"] = r.u8()
     snap["level"] = r.u8(); snap["xp"] = r.f32()
     snap["points"] = r.u8(); snap["pending"] = r.u8()
     slots = {}

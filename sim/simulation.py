@@ -16,7 +16,7 @@ from .commands import (AttackCommand, AttackMoveCommand, BuyItemCommand,
                        ChooseUpgradeCommand, Command, CastMoveCommand, MoveCommand,
                        RankMoveCommand, RecallCommand, SellItemCommand, SmiteCommand, StopCommand,
                        SurrenderVoteCommand,
-                       UseItemCommand)
+                       UseItemCommand, UseKeyCommand)
 
 
 class Simulation:
@@ -98,6 +98,9 @@ class Simulation:
         elif isinstance(cmd, SmiteCommand):
             if self.match is not None:
                 self.match.use_smite(unit)
+        elif isinstance(cmd, UseKeyCommand):
+            if self.match is not None:
+                self.match.use_regi_key(unit)
         elif isinstance(cmd, SurrenderVoteCommand):
             if self.match is not None:
                 self.match.surrender_vote(unit, cmd.yes)

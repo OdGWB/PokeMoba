@@ -141,8 +141,10 @@ class VenomothMixin:
             eff = 1.0
             if isinstance(e, Pokemon):   # tipo Veleno: tabella dei tipi + Lentifume'
                 eff = self._moth_eff(src, self.types.moba_multiplier("Poison", e.types))
+            prev, self._dmg_label = self._dmg_label, "Veleno"
             self._deal_damage(src, e, st["dps"] * st["n"] * VENOM_TICK * eff,
                               dmg_type="Poison")
+            self._dmg_label = prev
             if isinstance(e, Pokemon) and e.alive and asleep > now:
                 e.sleep_until = asleep   # il veleno non sveglia
 

@@ -75,6 +75,15 @@ class KeybindsTest(unittest.TestCase):
         self.assertFalse(keybinds.show_aa_range)
         self.assertFalse(keybinds.to_options()["show_aa_range"])
 
+    def test_new_action_does_not_reset_saved_keys(self):
+        # File salvato prima che esistesse lo slot visione, con la V già usata.
+        saved = {a: k for a, k in keybinds.DEFAULTS.items() if a != "vision"}
+        saved["Q"] = pygame.K_v
+        keybinds.load({"keys": saved})
+        self.assertEqual(keybinds.key("Q"), pygame.K_v)
+        keys = [keybinds.key(a) for a in keybinds.DEFAULTS]
+        self.assertEqual(len(set(keys)), len(keys))
+
     def _press(self, effects):
         ic = InputController(1)
         world = _World(_Me(effects))

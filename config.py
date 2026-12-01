@@ -123,13 +123,77 @@ RECALL_TIME = 5.0            # secondi di canalizzazione del richiamo
 RECALL_HEAL = 0.25           # cura all'arrivo in base (frazione degli HP max)
 
 # --- Giungla, leggendari e meteo (Fase 7) ------------------------------------
-WEATHER_FIRST_SPAWN = 300.0  # 5:00 - prima comparsa del leggendario meteo
-WEATHER_RESPAWN = 300.0      # ricompare 5 min dopo (meteo diverso)
-ARCEUS_OPEN_3V3 = 900.0      # 15:00 - si apre la tana di Arceus (3v3)
-ARCEUS_OPEN_5V5 = 1200.0     # 20:00 - si apre la tana di Arceus (5v5)
+WEATHER_FIRST_SPAWN = 300.0  # 5:00 - prima comparsa del leggendario meteo (e del suo meteo)
+WEATHER_RESPAWN = 300.0      # ricompare 5 min dopo la sconfitta (meteo diverso)
+ARCEUS_OPEN_3V3 = 900.0      # 15:00 - compare Arceus, se la tana alta è libera (3v3)
+ARCEUS_OPEN_5V5 = 1200.0     # 20:00 - come sopra (5v5)
 ARCEUS_RESPAWN = 360.0       # 6 min dopo la sconfitta
 CAMP_RESPAWN = 120.0         # ricrescita dei campi neutrali (2 min)
 JUDGMENT_DURATION = 180.0    # buff Giudizio (3 min)
+
+NOTICE_TIME = 6.0            # s a schermo degli avvisi di tane, Sigilli e Chiave Regi
+
+# Sigilli: premio permanente e cumulabile di ogni leggendario meteo sconfitto.
+SEALS_FOR_AWAKENING = 3      # la prima squadra a 3 ottiene l'Archeorisveglio
+SEAL_EARTH_POWER = 0.06      # Terra (Groudon): +6% Attacco e Att. Sp. per Sigillo
+SEAL_SEA_REGEN = 0.005       # Mare (Kyogre): ogni secondo 0,5% degli HP mancanti per Sigillo
+SEAL_SKY_SPEED = 0.04        # Cielo (Rayquaza): +4% velocità di movimento per Sigillo
+# ArcheoGroudon: le mosse fanno eruttare il terreno sotto i nemici colpiti.
+EARTH_ERUPT_DELAY = 0.6      # s tra il colpo e l'eruzione (si può schivare)
+EARTH_ERUPT_RADIUS = 1.4     # tile
+EARTH_ERUPT_BASE = 40        # danno speciale = base + per livello x livello
+EARTH_ERUPT_PER_LEVEL = 10
+EARTH_ERUPT_COOLDOWN = 5.0   # s tra due eruzioni sullo stesso bersaglio
+# ArcheoKyogre: scendendo sotto la soglia di HP arriva un grande scudo.
+SEA_SHIELD_THRESHOLD = 0.5
+SEA_SHIELD_FRAC = 0.30       # scudo = 30% degli HP massimi
+SEA_SHIELD_DURATION = 6.0
+SEA_SHIELD_COOLDOWN = 60.0
+# Mega Rayquaza: dopo l'ultimate si corre e si attraversano le unità.
+SKY_RUSH_SPEED = 1.5         # moltiplicatore della velocità
+SKY_RUSH_DURATION = 4.0
+
+# Tana alta prima di Arceus: Unown e Regigigas (engine/high_den.py).
+UNOWN_WAVES_3V3 = (150.0, 360.0)    # 2:30 e 6:00
+UNOWN_WAVES_5V5 = (180.0, 420.0)    # 3:00 e 7:00
+UNOWN_OFFSETS = ((-1.2, 0.0), (0.0, -1.2), (1.2, 0.0), (0.0, 1.2))   # posti attorno alla tana
+UNOWN_HP = 320
+UNOWN_DMG = 20
+UNOWN_WAVE_SCALE = 0.8       # 2ª ondata: +80% di HP e danno
+UNOWN_RANGE = 7.0            # tile: gittata
+UNOWN_AGGRO = 4.5            # tile dal centro della tana: chi entra viene attaccato
+UNOWN_COOLDOWN = 1.6
+UNOWN_XP = 60
+UNOWN_GOLD = 25
+LETTERS_MAX = 8
+LETTER_TOWER_DMG = 0.03      # danno alle torri per Lettera
+LETTERS_FOR_ALLY = 4         # Lettere per evocare il piccolo Unown sulle torri
+UNOWN_ALLY_TIME = 4.0
+UNOWN_ALLY_COOLDOWN = 10.0   # s, per Pokémon
+UNOWN_ALLY_PERIOD = 1.0      # s tra un colpo e l'altro (4 colpi in tutto)
+UNOWN_ALLY_DMG = 20          # danno per colpo = base + per livello x livello
+UNOWN_ALLY_DMG_LVL = 3
+REGI_SPAWN_3V3 = 540.0       # 9:00
+REGI_SPAWN_5V5 = 720.0       # 12:00
+REGI_LEAVE_3V3 = 840.0       # 14:00 - se ne va
+REGI_LEAVE_5V5 = 1140.0      # 19:00
+REGI_HP = 7500
+REGI_DMG = 125
+REGI_XP = 600
+REGI_KEY_GROUND = 30.0       # s in cui la Chiave Regi resta a terra
+REGI_KEY_PICKUP = 0.8        # tile
+REGI_KEY_TIME = 240.0        # 4 min per usarla
+# Regigigas evocato con la Chiave.
+REGI_ALLY_HP = 3500          # abbattibile in due o tre prima della testata (pochi secondi)
+REGI_ALLY_SPEED = 3.0
+REGI_ALLY_GOLD = 150         # a chi lo abbatte
+REGI_ALLY_XP = 200
+REGI_SLOW_TIME = 4.0         # Lentoinizio: durata...
+REGI_SLOW_MULT = 0.3         # ...e velocità
+REGI_CHARGE_SPEED = 11.0     # tile/s
+REGI_CHARGE_FRAC = 0.40      # danno della testata: frazione degli HP massimi della torre
+REGI_BOT_USE_RANGE = 14.0    # tile da una torre nemica: un bot usa la Chiave
+REGI_BOT_SEEK_RANGE = 18.0   # tile: un bot va a raccogliere la Chiave
 
 LEGENDARY_HP = 4200
 LEGENDARY_DMG = 95
