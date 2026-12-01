@@ -75,6 +75,7 @@ _CLEANUP_TYPES = (Minion, Wild, Structure)   # tipi tolti dal mondo alla morte
 _MINION_LEASH = 5.5         # tile: distanza max dalla lane prima di tornare indietro
 _MINION_AGGRO_WINDOW = 4.0  # s: i minion focalizzano il campione che attacca un alleato
 _MINION_RETALIATE = 2.5     # s: finestra per ritorsione contro chi li ha colpiti
+LANE_REJOIN_DIST = 20.0     # tile: oltre, un bot e' fuori dalla lane (piu' del guinzaglio lane_leash, 14)
 XP_RADIUS = 8.0             # tile: raggio entro cui i nemici ricevono esperienza
 # Livello a cui si sblocca la SCELTA del potenziamento di ogni slot (scaglionata).
 SLOT_UPGRADE_LEVEL = {"Q": 5, "W": 6, "E": 7, "R": 8}
@@ -957,8 +958,27 @@ class Match(*LINE_MIXINS, BasicAttackMixin, SmiteMixin, WardsMixin, ItemEffectsM
             c[key] = r
         return r
 
+    def _lane_rejoin_idx(self, p: Pokemon, idx: int) -> int:
+        """Waypoint da cui riprendere la lane. `idx` ricorda solo i waypoint gia'
+        toccati: chi poi e' finito lontano (morte, ritorno in base, roam) da li'
+        punterebbe dritto al successivo, cioe' da top/bot taglierebbe per la mid.
+        Se p e' lontano dal tratto che porta a idx si torna ai tratti precedenti."""
+        pts, _flat = self._lane_cached(p.assigned_lane, p.team)
+        idx = max(1, min(idx, len(pts) - 1))
+        while idx > 1:
+            a, b = pts[idx - 1], pts[idx]
+            dx, dy = b.x - a.x, b.y - a.y
+            n2 = dx * dx + dy * dy
+            k = ((p.pos.x - a.x) * dx + (p.pos.y - a.y) * dy) / n2 if n2 > 1e-9 else 0.0
+            k = max(0.0, min(1.0, k))
+            if math.hypot(p.pos.x - a.x - k * dx, p.pos.y - a.y - k * dy) <= LANE_REJOIN_DIST:
+                break
+            idx -= 1
+        return idx
+
     def _follow_bot_lane_safe(self, p: Pokemon, dt: float) -> None:
         st = self._ai.setdefault(p.id, {})
+        st["lane_idx"] = self._lane_rejoin_idx(p, st.get("lane_idx", 1))
         nat = self._bot_nat
         if nat is not None:
             pts, flat = self._lane_cached(p.assigned_lane, p.team)
