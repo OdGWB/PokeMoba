@@ -1,5 +1,21 @@
 [
   {
+    "version": "3.3.0",
+    "date": "2026-12-01",
+    "title": "Nuova giungla e sistema di visione",
+    "items": [
+      "Visione: i muri ora coprono la vista. Nei cespugli vedi i nemici solo da molto vicino o con un alleato nello stesso cespuglio.",
+      "Lumi (tasto V): il Lume mostra una zona per 2 minuti e diventa invisibile ai nemici. In base puoi scambiarlo gratis con la Spettrosonda, che scopre e spegne i lumi nemici vicini.",
+      "Lume Rivelatore: nuovo oggetto da 75 oro, visibile e senza scadenza, che scopre e spegne i Lumi nemici vicini. Rompere un lume nemico con gli attacchi base dà 30 oro.",
+      "Sigilli: Groudon, Kyogre e Rayquaza danno alla squadra che li sconfigge un bonus permanente. La prima squadra con 3 Sigilli ottiene un Archeorisveglio, che dipende dal terzo. Il meteo ora cambia quando il leggendario compare.",
+      "Unown: arrivano in due ondate nella tana alta, aperta dall'inizio. Ognuno dà una Lettera: +3% di danni alle torri. Da 4 Lettere, colpire una torre chiama un piccolo Unown che la attacca.",
+      "Regigigas: sconfiggilo, raccogli la Chiave Regi e premi V per evocarlo. Toglie il 40% degli HP massimi alla torre nemica più vicina, se i nemici non lo sconfiggono prima. Più tardi, a tana libera, arriva Arceus.",
+      "Avvisi a schermo per tane, Sigilli e Chiave Regi. La taglia di rimonta ora conta anche l'oro già speso.",
+      "Bot: quelli di top e bot tornano nella loro corsia dopo una morte o un ritorno in base, invece di ammucchiarsi in mid. Ora usano anche i lumi.",
+      "Online: lumi e nuova giungla ci sono anche in rete. Aggiornate tutti il gioco: la 3.3.0 non può giocare con le versioni precedenti."
+    ]
+  },
+  {
     "version": "3.2.2",
     "date": "2026-11-27",
     "title": "Opzioni in partita, gittata d'attacco e inseguimenti più fluidi",
