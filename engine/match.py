@@ -19,6 +19,7 @@ from pathlib import Path
 
 import config
 from . import evolution, skills
+from .bot_direct import direct_step
 from .entities import Core, Minion, Pillar, Pokemon, Structure, Unit, Wild
 from .grid import TILE_BUSH, TILE_PILLAR, TILE_RIVER, _native
 from .moves import Move
@@ -449,6 +450,8 @@ class Match(*LINE_MIXINS, BasicAttackMixin, SmiteMixin, ItemEffectsMixin, BotPla
                 continue
             if p.octi_grab_until > self.time and self._octi_grabbing(p, dt):
                 continue              # Presa a Ventosa: attacca solo l'afferrato
+            if p.is_bot and "rl_hands" in self.__dict__ and direct_step(self, p, dt):
+                continue              # politica con i comandi del giocatore (IA esterna, es. una rete; spenta di default)
             if p.is_bot and self._flor_bot_seek(p, dt):
                 continue              # Giardino: un bot ferito raccoglie un fiore vicino
             if p.is_bot and self._den_bot_step(p, dt):
