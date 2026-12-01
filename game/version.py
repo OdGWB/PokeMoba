@@ -30,8 +30,8 @@ ASSET = "PokeMoba.exe"       # nome del file allegato a ogni Release
 # del repo, mai mostrata ne' salvata). ATTENZIONE: gli exe
 # pubblicati con la chiave impostata rifiutano le Release non firmate.
 UPDATE_PUBKEY = "db61360c46f3c55824e68701c6680c293ebde6ae6473518a327e9f40c8844c92"
-SERIES = "3.2"
-SERIES_BASE = 10             # build 10 = 3.2.0 (serie 3.1: build 7 = 3.1.0, ricostruita come 8 e 9)
+SERIES = "3.3"
+SERIES_BASE = 13             # build 13 = 3.3.0 (serie 3.2: build 10 = 3.2.0 ... build 12 = 3.2.2)
 REBUILDS = ()                # build in piu' della stessa versione (vedi sopra)
 
 
