@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+import config
 from .stats import Stats
 from .vec import Vec2
 
@@ -143,7 +144,8 @@ class Pokemon(Unit):
     passive_bonus: dict = field(default_factory=dict)   # {stat: valore} permanente (mosse)
     # Oro e oggetti (Fase 6)
     gold: float = 500.0
-    kill_streak: int = 0                # uccisioni consecutive (serie di uccisioni)
+    gold_spent: float = 0.0             # speso al negozio, al netto delle vendite
+    kill_streak: int = 0               # uccisioni consecutive (serie di uccisioni)
     death_streak: int = 0               # morti consecutive (serie di morti)
     # Statistiche della partita (solo conteggi: tabellone TAB e fine partita).
     stat_kills: int = 0
@@ -183,6 +185,16 @@ class Pokemon(Unit):
     # Buff Giudizio di Arceus (Fase 7)
     judgment_until: float = -1.0
     judgment_plate: str = ""
+    # Sigilli della squadra e Archeorisveglio (engine/seals.py): permanenti.
+    seal_earth: int = 0
+    seal_sea: int = 0
+    seal_sky: int = 0
+    awakening: str = ""                  # "" | "sun" | "rain" | "wind"
+    sea_shield_ready_at: float = -1.0    # ArcheoKyogre: ricarica dello scudo
+    unown_ready_at: float = -1.0     # Lettere: prossimo piccolo Unown sulle torri
+    regi_key_until: float = -1.0     # porta la Chiave Regi fino a qui (slot visione)
+    sky_rush_until: float = -1.0         # Mega Rayquaza: scatto dopo l'ultimate
+    ghost: bool = False                  # attraversa le altre unità (non i muri)
     # Passiva e controlli (CC) / stati speciali
     passive_id: str = ""
     cc_active: bool = False            # True se sotto un qualunque CC (per ForzaBruta)
@@ -527,6 +539,8 @@ class Pokemon(Unit):
             atk *= 1.3   # Propulsione Quark (Ferrosacco)
         if self.snow_atk_active:
             atk *= 1.25  # Pallaneve: dopo un controllo subito
+        if self.seal_earth:
+            atk *= 1.0 + config.SEAL_EARTH_POWER * self.seal_earth   # Sigillo della Terra
         return atk * self.scy_atk_mult * self.incin_atk_mult   # Troppoforte; Prepotenza/Bullo
 
     def eff_sp_attack(self) -> float:
@@ -609,7 +623,7 @@ class Pokemon(Unit):
 @dataclass
 class Minion(Unit):
     lane: str = "mid"
-    minion_type: str = "melee"       # "melee" | "caster" | "cannon"
+    minion_type: str = "melee"       # "melee" | "caster" | "cannon" | "regigigas" (evocato)
     lane_points: list = field(default_factory=list)  # waypoint della lane (Vec2)
     lane_idx: int = 0                # prossimo waypoint da raggiungere
     aggro: float = 4.0               # raggio entro cui ingaggia un nemico
@@ -621,8 +635,9 @@ class Minion(Unit):
 
 @dataclass
 class Wild(Unit):
-    """Pokémon neutrale della giungla (squadra 2): campo, leggendario o Arceus."""
-    kind: str = "camp"              # "camp" | "meteo" | "arceus"
+    """Pokémon neutrale della giungla (squadra 2): campo, leggendario o custode."""
+    kind: str = "camp"              # "camp" | "meteo" | "unown" | "regigigas" | "arceus"
+    form: str = ""                  # per gli Unown: lettera (high_den.UNOWN_FORMS)
     weather: str = ""               # per il leggendario meteo: "sun"|"rain"|"wind"
     plate: str = ""                 # per Arceus: tipo della lastra
     reward_xp: float = 0.0

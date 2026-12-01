@@ -13,9 +13,8 @@ import config
 from engine import moves as moves_mod, skills
 from engine.content import load_map, load_pokemon_def
 from engine.entities import Pokemon, Structure, Unit
-from engine.grid import TILE_FLOOR, TILE_WALL
 from engine.items import ItemCatalog
-from engine.jungle import CODE_WEATHER, WEATHER_NAMES, apply_weather, ring_tiles
+from engine.jungle import CODE_WEATHER, WEATHER_NAMES, apply_weather
 from engine.vec import Vec2
 from engine.vision import VisionSystem
 from net.validation import allowed_map, valid_roster_index
@@ -95,14 +94,9 @@ class NetMatchScene(MatchMenuMixin):
         self.base = Vec2(*self.map_data.spawns[f"team{self.team}"]) + Vec2(0.5, 0.5)
         # Terreno giungla sincronizzato col meteo del server (stessa logica).
         g = self.map_data.grid
-        hx, hy = self.map_data.dens.get("high", (50, 50))
-        self._seal = ring_tiles(g, int(hx), int(hy), 2)
-        for (x, y) in self._seal:
-            g.tiles[y][x] = TILE_WALL
         self._base_tiles = [row[:] for row in g.tiles]
-        self.renderer.map.set_terrain(self._base_tiles, self._seal, self.map_data)
+        self.renderer.map.set_terrain(self._base_tiles, self.map_data)
         self._applied_weather = None
-        self._applied_open = False
         self._choice_rects = []   # righe cliccabili dei popup delle evoluzioni
         client.on_snapshot = self._on_snapshot
 
@@ -111,18 +105,13 @@ class NetMatchScene(MatchMenuMixin):
         if not h:
             return
         weather = CODE_WEATHER.get(h.get("weather", 0), "clear")
-        opened = bool(h.get("arceus_open", 0))
-        if weather == self._applied_weather and opened == self._applied_open:
+        if weather == self._applied_weather:
             return
-        if opened and not self._applied_open:
-            for (x, y) in self._seal:
-                self._base_tiles[y][x] = TILE_FLOOR
         apply_weather(self.map_data.grid, self._base_tiles, weather,
                       puddles=self.map_data.puddles,
                       puddle_spots=self.map_data.puddle_spots,
                       wind_passages=self.map_data.wind_passages)
         self._applied_weather = weather
-        self._applied_open = opened
         self._mm_version = -1   # forza il ridisegno della nebbia sulla minimappa
 
     def _on_snapshot(self, snap, local_time):
@@ -155,6 +144,9 @@ class NetMatchScene(MatchMenuMixin):
                 self.client.send_recall()
             elif ev.type == pygame.KEYDOWN and ev.key == keybinds.key("smite"):
                 self.client.send_smite()
+            elif ev.type == pygame.KEYDOWN and ev.key == keybinds.key("vision"):
+                if hasattr(self.client, "send_use_key"):   # la vecchia LAN non ce l'ha
+                    self.client.send_use_key()
             elif ev.type == pygame.KEYDOWN and ev.key in (pygame.K_1, pygame.K_2) \
                     and self._pending() and self._near_base():
                 slot = self._pending()[0]
@@ -480,7 +472,9 @@ class NetMatchScene(MatchMenuMixin):
             portrait=port(sd, hud.PORT - 14) if (port and sd) else None,
             gold=int(h.get("gold", 0)), items=list(h.get("items", [])),
             stats=self._info_rows(h, me), alive=not dead, points=h["points"],
-            rank_hint="Ctrl+Q/W/E/R", team=self.team, spell=self._spell_view())
+            rank_hint="Ctrl+Q/W/E/R", team=self.team, spell=self._spell_view(),
+            key_left=max(0.0, self._me_vis().get("regi_key_until", -1.0)
+                         - getattr(self.world, "match_time", 0.0)))
 
     def _spell_view(self):
         """Smite dal "me" dello stato visivo (LAN senza stato visivo o non jungler:
@@ -567,7 +561,10 @@ class NetMatchScene(MatchMenuMixin):
                         for t in (0, 1)),
             teams=teams, next_wave=None,
             weather=WEATHER_NAMES.get(CODE_WEATHER.get(h.get("weather", 0), "clear"), ""),
-            winner=self.world.winner, player_team=self.team)
+            winner=self.world.winner, player_team=self.team,
+            seals=getattr(self.world, "seals", ((), ())),
+            awakened=getattr(self.world, "awakened", -1),
+            letters=getattr(self.world, "letters", ((), ())))
 
     def draw_fullres(self, surface, font):
         h = self.world.hud
@@ -603,6 +600,7 @@ class NetMatchScene(MatchMenuMixin):
                                        type_color, near, col)
                 slot = "QWER".index(sl)
                 self._choice_rects += [(rr, slot, i) for i, rr in enumerate(rows)]
+        top = hud.CENTER_Y
         if self.world.winner is not None:
             if self._score_rows() is None:      # LAN: avviso semplice
                 win = self.world.winner == self.team
@@ -613,16 +611,18 @@ class NetMatchScene(MatchMenuMixin):
             return   # online: la schermata di fine partita la disegna OnlineMatchScene
         elif me is None or me.id in getattr(self.world, "dead", ()):
             left = self._me_vis().get("respawn_timer")
-            hud.draw_banner(surface, "ABBATTUTO",
-                            f"Rinasci tra {left:.0f}s" if left else "Rinasci in base tra poco",
-                            (240, 120, 110))
+            top = hud.draw_banner(surface, "ABBATTUTO", f"Rinasci tra {left:.0f}s" if left
+                                  else "Rinasci in base tra poco",
+                                  (240, 120, 110)).bottom + 6
             match_ui.draw_death_recap(surface, self._death_recap(),
                                       self._bar.rect.y - (34 if h.get("points", 0) > 0 else 10))
         elif self._me_vis().get("recalling"):
             left = max(0.0, self._me_vis().get("recall_until", 0.0) - self.world.match_time)
-            hud.draw_banner(surface, f"RICHIAMO  {left:.1f}s",
-                            "muoviti o subisci danno per annullare", (150, 200, 255),
-                            frac=1.0 - min(1.0, left / config.RECALL_TIME))
+            top = hud.draw_banner(surface, f"RICHIAMO  {left:.1f}s",
+                                  "muoviti o subisci danno per annullare", (150, 200, 255),
+                                  frac=1.0 - min(1.0, left / config.RECALL_TIME)).bottom + 6
+        hud.draw_notices(surface, getattr(self.world, "notices", ()),
+                         getattr(self.world, "match_time", 0.0), top)
 
         self.comm.draw_minimap(surface, self.minimap)
         self.comm.draw_overlay(surface, self._bar.rect.y)

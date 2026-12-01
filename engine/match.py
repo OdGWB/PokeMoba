@@ -35,6 +35,8 @@ from .item_effects import (ACRO_SLOW, EVERSTONE_XP, EVERSTONE_XP_LEVEL, EVIOLITE
 from .bot_plan import BotPlanMixin
 from .bot_utility import BotUtilityMixin
 from .surrender import SurrenderMixin
+from .high_den import HighDenMixin, is_regi
+from .seals import SealsMixin
 from .lines import LINE_MIXINS, bot_cast_names, hook_names
 from .bot_params import DEFAULT_BOT_PARAMS, BotParams
 from .smite import SmiteMixin, smite_damage
@@ -94,9 +96,10 @@ def _src_name(u) -> str:
     if isinstance(u, Structure):
         return "Torre"
     if isinstance(u, Minion):
-        return "Minion"
+        return "Regigigas" if is_regi(u) else "Minion"
     if isinstance(u, Wild):
-        return "Leggendario" if getattr(u, "kind", "") in ("meteo", "arceus") else "Mostro"
+        return {"meteo": "Leggendario", "arceus": "Leggendario", "unown": "Unown",
+                "regigigas": "Regigigas"}.get(u.kind, "Mostro")
     return "?"
 
 
@@ -190,7 +193,7 @@ CAST_ANIMS = {"projectile": "Shoot", "bubble": "Shoot",
             "incingrab": "Swing"}
 
 class Match(*LINE_MIXINS, BasicAttackMixin, SmiteMixin, ItemEffectsMixin, BotPlanMixin,
-            BotUtilityMixin, SurrenderMixin):
+            BotUtilityMixin, SurrenderMixin, SealsMixin, HighDenMixin):
     def __init__(self, world, map_data):
         self.world = world
         self.map = map_data
@@ -199,6 +202,7 @@ class Match(*LINE_MIXINS, BasicAttackMixin, SmiteMixin, ItemEffectsMixin, BotPla
         self._first_blood_done = False   # prima uccisione della partita (punto 4)
         self._dmg_label = None           # nome della fonte del danno in corso (riepilogo morte)
         self.announcements: list[tuple[float, str]] = []  # (tempo, testo) per l'HUD
+        self.notices: list[dict] = []    # avvisi mostrati a schermo (vedi announce)
         self._wave_timer = config.FIRST_WAVE_TIME
         self._wave_number = 0
         self._spawn_queue: list[tuple[float, int, str]] = []  # (due, team, lane)
@@ -249,7 +253,24 @@ class Match(*LINE_MIXINS, BasicAttackMixin, SmiteMixin, ItemEffectsMixin, BotPla
         for e in self.world.structures():
             if e.kind == "tower" and e.lane:
                 self._tower_lanes.setdefault(e.team, set()).add(e.lane)
+        self._init_seals()
+        self._init_high_den()
         self.jungle = JungleSystem(self)
+
+    def announce(self, text: str, team: int = -1, only: int | None = None) -> None:
+        """Avviso mostrato a schermo. `team` = squadra di cui parla (colore; -1
+        nessuna), `only` = unica squadra che lo vede (None = tutti). Il testo deve
+        stare in 64 byte: online quelli più lunghi vengono tagliati. Le altre voci
+        di `announcements` (evoluzioni, risvegli...) NON si mostrano: direbbero
+        ai nemici cose che succedono nella nebbia."""
+        self.announcements.append((self.time, text))
+        self.notices = [n for n in self.notices if self.time - n["t"] < config.NOTICE_TIME]
+        self.notices.append({"t": self.time, "text": text, "team": team, "only": only})
+
+    def visible_notices(self, team: int) -> list:
+        """[(istante, testo, squadra di cui parla)] degli avvisi ancora a schermo."""
+        return [(round(n["t"], 2), n["text"], n["team"]) for n in self.notices
+                if self.time - n["t"] < config.NOTICE_TIME and n["only"] in (None, team)]
 
     # --- costruzione ---------------------------------------------------------
     def _build_structures(self):
@@ -292,6 +313,7 @@ class Match(*LINE_MIXINS, BasicAttackMixin, SmiteMixin, ItemEffectsMixin, BotPla
         self.vision.update(self.world, 1)
 
         self.jungle.update(dt)
+        self._update_eruptions(dt)   # ArcheoGroudon
         self._update_pillars(dt)     # pilastri di roccia (ri-timbrati dopo un cambio meteo)
         self._update_recall(dt)
         self._update_waves(dt)
@@ -315,6 +337,7 @@ class Match(*LINE_MIXINS, BasicAttackMixin, SmiteMixin, ItemEffectsMixin, BotPla
         self._update_items(dt)       # oggetti: rigen, Bicicletta, Palla Fumo (dopo la velocità)
         self._update_sandstorms(dt)  # Sabbiafiume: tempesta di sabbia attorno a Gigalith
         self.world.tick(dt)          # movimento + collisioni
+        self._move_regi_charges(dt)  # Regigigas evocato: carica in linea retta
         self._update_tosses(dt)      # Ribaltiro: arco del nemico lanciato (dopo le collisioni)
         self._update_mag_drags(dt)   # Magnetismo: trascinamenti e spinte (dopo le collisioni)
         self._update_swine_shoves(dt)  # Riduttore: respinta (dopo le collisioni)
@@ -391,19 +414,23 @@ class Match(*LINE_MIXINS, BasicAttackMixin, SmiteMixin, ItemEffectsMixin, BotPla
 
     def _update_ai(self, dt: float) -> None:
         k = self.minion_ai_stride
+        minions = self.world.minions()
+        if self.regis:                # il Regigigas evocato non segue la corsia
+            minions = [u for u in minions if not is_regi(u)]
+            self._update_regis(dt)
         nv = self.world.grid.native_view() if self._minion_ai is not None else None
         if nv is not None and isinstance(self._combat_hash, _native.SpatialHash):
-            self._minion_ai.run(self.world.minions(), self._ai, self.world.entities,
+            self._minion_ai.run(minions, self._ai, self.world.entities,
                                 self._astar_move, self._combat_hash, nv,
                                 self.time, dt, k, self._tick if k > 1 else 0)
         elif k > 1:
             t = self._tick
             mdt = dt * k
-            for m in self.world.minions():
+            for m in minions:
                 if m.alive and (m.id + t) % k == 0:
                     self._ai_minion(m, mdt)
         else:
-            for m in self.world.minions():
+            for m in minions:
                 if m.alive:
                     self._ai_minion(m, dt)
         for p in self.world.pokemons():
@@ -424,6 +451,8 @@ class Match(*LINE_MIXINS, BasicAttackMixin, SmiteMixin, ItemEffectsMixin, BotPla
                 continue              # Presa a Ventosa: attacca solo l'afferrato
             if p.is_bot and self._flor_bot_seek(p, dt):
                 continue              # Giardino: un bot ferito raccoglie un fiore vicino
+            if p.is_bot and self._den_bot_step(p, dt):
+                continue              # Chiave Regi: un bot vicino la raccoglie
             if p.is_bot and self._bp(p).utility:
                 self._bot_utility_step(p, dt)
                 continue              # IA a punteggio (engine/bot_utility.py; opzionale)
@@ -436,13 +465,19 @@ class Match(*LINE_MIXINS, BasicAttackMixin, SmiteMixin, ItemEffectsMixin, BotPla
             else:
                 self._ai_player(p, dt)
         # Neutrali (giungla): stazionari, colpiscono chi si avvicina.
+        unown = []
         for w in self.world.wilds():
             if not w.alive:
+                continue
+            if w.kind == "unown":
+                unown.append(w)
                 continue
             tgt = self._nearest_wild_target(w)
             w.target_id = tgt.id if tgt is not None else None
             if tgt is not None:
                 self._face(w, tgt)
+        if unown:
+            self._unown_ai(unown)     # attaccano tutti insieme
 
     def _nearest_wild_target(self, w):
         best, bd = None, 1e9
@@ -1207,6 +1242,11 @@ class Match(*LINE_MIXINS, BasicAttackMixin, SmiteMixin, ItemEffectsMixin, BotPla
                                    "b": (target.pos.x, target.pos.y),
                                    "team": attacker.team,
                                    "big": attacker.minion_type == "cannon"})
+        elif isinstance(attacker, Wild) and attacker.kind == "unown":
+            self.fx_events.append({"kind": "minion_shot",
+                                   "a": (attacker.pos.x, attacker.pos.y),
+                                   "b": (target.pos.x, target.pos.y),
+                                   "team": attacker.team, "big": False})
         if self._item_dodge(attacker, target):   # Luminpolvere
             return
         if self._mien_parry_aa(attacker, target):   # Individua (Mienshao)
@@ -1232,13 +1272,13 @@ class Match(*LINE_MIXINS, BasicAttackMixin, SmiteMixin, ItemEffectsMixin, BotPla
         """Potenza grezza dell'attacco base di un Pokémon e se è speciale."""
         if attacker.passive_id == ECHO_ID:
             # Ecolocalizzazione (Noibat/Noivern): onda sonora, danno speciale.
-            return self._echo_power(attacker), True
+            return self._echo_power(attacker) * self._seal_power(attacker), True
         if attacker.passive_id in MOTH_PASSIVES:
             # Scaglie Velenose (Venonat/Venomoth): scaglie a distanza, danno speciale.
-            return self._moth_aa_power(attacker), True
+            return self._moth_aa_power(attacker) * self._seal_power(attacker), True
         if attacker.passive_id in DELI_PASSIVES:
             # Pacco in Arrivo / Propulsione Quark: palle di neve e getti, danno speciale.
-            return self._deli_aa_power(attacker), True
+            return self._deli_aa_power(attacker) * self._seal_power(attacker), True
         power = attacker.eff_attack()
         if attacker.rampage_until > self.time:
             power *= 1.4   # Oltraggio: attacchi base più forti
@@ -1368,6 +1408,7 @@ class Match(*LINE_MIXINS, BasicAttackMixin, SmiteMixin, ItemEffectsMixin, BotPla
         amount *= self._swine_type_mult(target, dmg_type)   # Grassospesso: -50% Fuoco/Ghiaccio
         amount *= self._flor_dmg_mult(attacker)   # fiore Rosso (Giardino): +15%
         amount *= self._item_struct_mult(attacker, target)   # Augite Nera: +20% alle torri
+        amount *= self._letters_mult(attacker, target)   # Lettere degli Unown: +3% alle torri
         amount *= self._incin_dmg_mult(attacker)   # Cattivo del Ring: +5% per nemico vicino
         if (isinstance(target, Wild) and isinstance(attacker, Pokemon)
                 and attacker.passive_id == "muta"):
@@ -1406,6 +1447,7 @@ class Match(*LINE_MIXINS, BasicAttackMixin, SmiteMixin, ItemEffectsMixin, BotPla
             return
         self._armature_track(attacker, target, amount)   # Armature (Charcadet)
         self._incin_on_dealt(attacker, target, amount)   # Prepotenza (linea Litten)
+        self._sea_on_incoming(target, amount)   # ArcheoKyogre: scudo sotto metà HP
         # Scudo (solo Pokémon): assorbe prima degli HP.
         if (isinstance(target, Pokemon) and target.shield > 0.0
                 and target.shield_until > self.time and not ignore_shield):
@@ -1419,6 +1461,9 @@ class Match(*LINE_MIXINS, BasicAttackMixin, SmiteMixin, ItemEffectsMixin, BotPla
             self._track_damage(attacker, target,
                                min(amount, max(0.0, target.hp + amount)), dmg_type)
         self._scy_on_dealt(attacker, target, amount)   # Chele d'Acciaio: cura del 10%
+        if amount > 0.0:
+            self._earth_on_damage(attacker, target, dmg_type)   # ArcheoGroudon
+            self._letters_on_hit(attacker, target)   # 4+ Lettere: piccolo Unown sulla torre
         if isinstance(target, Pokemon) and target.endure_until > self.time:
             target.hp = max(1.0, target.hp)   # Resistenza: non scende sotto 1 HP
         if amount > 0.0:
@@ -1513,7 +1558,8 @@ class Match(*LINE_MIXINS, BasicAttackMixin, SmiteMixin, ItemEffectsMixin, BotPla
             # Cosmetico: morte rapida del minion/mostro (game/death_fx.py).
             self.fx_events.append({"kind": "unit_death", "who": victim.id,
                                    "c": (victim.pos.x, victim.pos.y),
-                                   "big": getattr(victim, "kind", "camp") in ("meteo", "arceus")})
+                                   "big": (is_regi(victim) or getattr(victim, "kind", "")
+                                           in ("meteo", "regigigas", "arceus"))})
         if isinstance(victim, Wild):
             self._honey_on_wild_death(victim, killer)   # Miele: vasetto per campo ripulito
             self.jungle.on_wild_death(victim, killer)
@@ -1528,6 +1574,8 @@ class Match(*LINE_MIXINS, BasicAttackMixin, SmiteMixin, ItemEffectsMixin, BotPla
             victim.airborne_start = -1.0
             victim.air_z = 0.0
             victim.judgment_until = -1.0   # perde il Giudizio morendo
+            victim.sky_rush_until = -1.0   # i Sigilli restano, lo scatto finisce
+            victim.ghost = False
             victim.memento_until = -1.0    # Memento interrotto
             victim.puddle_until = -1.0     # Acidarmatura interrotta
             victim.charm_until = -1.0
@@ -1792,7 +1840,9 @@ class Match(*LINE_MIXINS, BasicAttackMixin, SmiteMixin, ItemEffectsMixin, BotPla
                     + p.spirit_bonus.get(k, 0.0))
 
         # Velocita' (con eventuali extra MS/AS dagli oggetti; non toccati da M).
-        p.move_speed_base = (d.move_speed_tiles * max(0.1, 1.0 + _b("move_speed_pct"))
+        seal_ms = config.SEAL_SKY_SPEED * p.seal_sky   # Sigillo del Cielo
+        p.move_speed_base = (d.move_speed_tiles
+                             * max(0.1, 1.0 + _b("move_speed_pct") + seal_ms)
                              + _b("move_speed"))
         # Attacchi/s = base del livello × (1 + somma dei bonus), con un tetto.
         p.as_base = d.attack_speed
@@ -1800,7 +1850,7 @@ class Match(*LINE_MIXINS, BasicAttackMixin, SmiteMixin, ItemEffectsMixin, BotPla
         as_total = min(AS_CAP, d.attack_speed * (1.0 + p.as_bonus))
         p.attack_speed = as_total
         p.attack_cooldown = 1.0 / as_total if as_total > 0 else 1.0
-        p.ability_mult = d.ability_mult
+        p.ability_mult = d.ability_mult * self._seal_power(p)   # Sigillo della Terra
         p.max_mana = d.max_mana * m
         p.mana = min(p.mana, p.max_mana) if p.mana > 0 else p.max_mana
         p.mana_regen5 = d.mana_regen5 * m
@@ -1958,11 +2008,13 @@ class Match(*LINE_MIXINS, BasicAttackMixin, SmiteMixin, ItemEffectsMixin, BotPla
         return sum(gs) / len(gs) if gs else 0.0
 
     def _team_total_gold(self, team: int) -> float:
-        return sum(p.gold for p in self.world.pokemons() if p.team == team)
+        """Oro totale della squadra: quello in tasca piu' quello gia' speso."""
+        return sum(p.gold + p.gold_spent
+                   for p in self.world.pokemons() if p.team == team)
 
     def _comeback_mult(self, team: int) -> float:
         """Taglie di recupero: gli obiettivi neutrali danno il doppio alla
-        squadra indietro di oltre 3000 oro."""
+        squadra indietro di oltre 3000 oro totali (fare acquisti non conta)."""
         behind = self._team_total_gold(1 - team) - self._team_total_gold(team)
         return 2.0 if behind > config.COMEBACK_THRESHOLD else 1.0
 
@@ -2078,6 +2130,7 @@ class Match(*LINE_MIXINS, BasicAttackMixin, SmiteMixin, ItemEffectsMixin, BotPla
             unit.items.remove(c)
         unit.items.append(item_id)
         unit.gold -= price
+        unit.gold_spent += price
         self._apply_items(unit)
         return True
 
@@ -2089,7 +2142,9 @@ class Match(*LINE_MIXINS, BasicAttackMixin, SmiteMixin, ItemEffectsMixin, BotPla
         if slot < 0 or slot >= len(unit.items):
             return False
         item_id = unit.items.pop(slot)
-        unit.gold += self.item_catalog.sell_value(item_id)
+        refund = self.item_catalog.sell_value(item_id)
+        unit.gold += refund
+        unit.gold_spent -= refund
         self._apply_items(unit)
         return True
 
@@ -2154,6 +2209,9 @@ class Match(*LINE_MIXINS, BasicAttackMixin, SmiteMixin, ItemEffectsMixin, BotPla
             else:
                 p.hp = min(p.max_hp, p.hp + (p.max_hp * 0.015 + 2.0) * dt
                            * self._healcut_mult(p))   # cure ridotte (Sporcolancio)
+            if p.seal_sea:   # Sigillo del Mare: parte degli HP mancanti
+                p.hp = min(p.max_hp, p.hp + (p.max_hp - p.hp) * config.SEAL_SEA_REGEN
+                           * p.seal_sea * dt * self._healcut_mult(p))
 
     # --- mosse: esecuzione ---------------------------------------------------
     def _update_casts(self, dt: float) -> None:
@@ -2208,6 +2266,7 @@ class Match(*LINE_MIXINS, BasicAttackMixin, SmiteMixin, ItemEffectsMixin, BotPla
         mv = self._mag_on_cast(p, mv)   # Campo Elettrico: +50% portata (linea Magnemite)
         if slot == "R":
             self._item_on_ult(p)   # Rocciaumida / Rocciacalda: pioggia o sole attorno a se'
+            self._sky_on_ult(p)    # Mega Rayquaza: scatto che attraversa le unità
         origin = Vec2(p.pos.x, p.pos.y)
         tgt = Vec2(tx, ty)
         to = tgt - origin
@@ -4425,6 +4484,9 @@ class Match(*LINE_MIXINS, BasicAttackMixin, SmiteMixin, ItemEffectsMixin, BotPla
             speed = p.move_speed_base * p.slow_mult * p.speed_mult * terrain(p)
             if passive == "nuotovelox" and self._in_rain(p):
                 speed *= NUOTOVELOX_SPEED   # +20% in acqua/pioggia
+            p.ghost = p.sky_rush_until > now   # Mega Rayquaza
+            if p.ghost:
+                speed *= config.SKY_RUSH_SPEED
             for h in speed_hooks:   # Distortozona, Scia Ghiacciata...
                 m = h(p)
                 if m != 1.0:
@@ -4628,6 +4690,8 @@ class Match(*LINE_MIXINS, BasicAttackMixin, SmiteMixin, ItemEffectsMixin, BotPla
             if not w.alive or w.kind == "arceus":
                 continue
             if w.kind == "meteo" and p.level < 6:   # il leggendario serve un po' di livello
+                continue
+            if w.kind == "unown" and p.level < 3 or w.kind == "regigigas" and p.level < 9:
                 continue
             d = p.pos.dist(w.pos)
             if d < bd:

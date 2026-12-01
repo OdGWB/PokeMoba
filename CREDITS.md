@@ -59,6 +59,7 @@ CHUNSOFT = sprite originali di Pokémon Mystery Dungeon (Spike Chunsoft).
 | 187 | Hoppip | CHUNSOFT |
 | 196 | Espeon | CHUNSOFT |
 | 197 | Umbreon | CHUNSOFT, JFain, Emmuffin |
+| 201 | Unown | CHUNSOFT |
 | 212 | Scizor | CHUNSOFT |
 | 215 | Sneasel | CHUNSOFT, JFain, Grimlin |
 | 216 | Teddiursa | CHUNSOFT, Emmuffin |
@@ -85,6 +86,7 @@ CHUNSOFT = sprite originali di Pokémon Mystery Dungeon (Spike Chunsoft).
 | 470 | Leafeon | CHUNSOFT, baronessfaron |
 | 471 | Glaceon | CHUNSOFT, JFain, baronessfaron |
 | 473 | Mamoswine | CHUNSOFT |
+| 486 | Regigigas | CHUNSOFT |
 | 493 | Arceus | JFain, baronessfaron, Emboarger |
 | 495 | Snivy | NeroIntruder, G〜 |
 | 496 | Servine | NeroIntruder |

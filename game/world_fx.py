@@ -19,7 +19,7 @@ import pygame
 
 import config
 
-from . import (arch_fx, char_fx, charcadet_fx, corvi_fx, deli_fx, eevee_fx, gastly_fx, hatt_fx, mag_fx, mien_fx, noivern_fx,
+from . import (arch_fx, char_fx, charcadet_fx, corvi_fx, deli_fx, den_fx, eevee_fx, gastly_fx, hatt_fx, mag_fx, mien_fx, noivern_fx,
                flor_fx, moth_fx, octi_fx, poli_fx, scy_fx, sneasel_fx, spirit_fx, swine_fx, totodile_fx, ursa_fx)
 from .fx import type_color
 from .roggen_fx import draw_avalanche, draw_sandstorm
@@ -34,6 +34,8 @@ def draw_world_effects(surface, camera, world, m, team, vision, now, player_id,
         return (t == team or vision is None
                 or vision.is_tile_visible(team, int(pos.x), int(pos.y)))
 
+    # Tana alta: Chiave Regi e piccoli Unown sulle torri.
+    den_fx.draw(surface, camera, world, m, now, seen, enemy_seen)
     # Linea Roggenrola: tempesta di Sabbiafiume (aura) e valanghe di Frana.
     for p in world.pokemons():
         if p.alive and p.sand_radius > 0.0 and enemy_seen(p):

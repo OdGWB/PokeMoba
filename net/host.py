@@ -687,7 +687,8 @@ class HostSession:
 
     def _on_action(self, s, a):
         from sim.commands import (BuyItemCommand, ChooseUpgradeCommand, RankMoveCommand,
-                                  SellItemCommand, SurrenderVoteCommand, UseItemCommand)
+                                  SellItemCommand, SurrenderVoteCommand, UseItemCommand,
+                                  UseKeyCommand)
         if not s.guard.actions.take():
             self._strike(s)
             return
@@ -708,6 +709,8 @@ class HostSession:
             cmd = UseItemCommand(seq=seq, entity_id=eid, slot=a["slot"])
         elif k == P.ACT_SURRENDER:
             cmd = SurrenderVoteCommand(seq=seq, entity_id=eid, yes=a["yes"])
+        elif k == P.ACT_KEY:
+            cmd = UseKeyCommand(seq=seq, entity_id=eid)
         if cmd is None:
             self._strike(s)
         else:

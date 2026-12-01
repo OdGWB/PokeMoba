@@ -94,6 +94,11 @@ class SmiteCommand(Command):
 
 
 @dataclass
+class UseKeyCommand(Command):
+    """Attiva la Chiave Regi dello slot visione (tasto V; online ACT_KEY)."""
+
+
+@dataclass
 class SurrenderVoteCommand(Command):
     """Voto di resa (il primo si' apre la votazione; online ACT_SURRENDER)."""
     yes: bool = True

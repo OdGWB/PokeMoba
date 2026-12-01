@@ -18,6 +18,9 @@ from dataclasses import dataclass, field
 
 import pygame
 
+import config
+from engine.high_den import unown_symbol
+from engine.seals import AWAKENING_NAMES
 from engine.stats import CUMULATIVE_XP, MAX_LEVEL
 
 # --- palette ---------------------------------------------------------------------------
@@ -155,6 +158,7 @@ class PlayerView:
     rank_hint: str = "clic sul + o Ctrl+tasto"
     team: int = 0
     spell: SpellView | None = None
+    key_left: float = 0.0        # secondi per usare la Chiave Regi (0 = non ce l'ha)
 
 
 @dataclass
@@ -166,6 +170,9 @@ class MatchView:
     weather: str = ""
     winner: int | None = None
     player_team: int = 0
+    seals: tuple = ((), ())                      # per squadra: meteo dei Sigilli, in ordine
+    awakened: int = -1                           # squadra con l'Archeorisveglio (-1: nessuna)
+    letters: tuple = ((), ())                    # per squadra: forme degli Unown sconfitti
 
 
 @dataclass
@@ -431,6 +438,25 @@ def draw_spell(surface, r: pygame.Rect, sp: SpellView) -> None:
     text(surface, sp.name, (r.centerx, r.bottom + 17), 10, DIM, center=True, shadow=False)
 
 
+def draw_vision_slot(surface, r: pygame.Rect, left: float) -> None:
+    """Slot visione con la Chiave Regi: icona, tasto e tempo rimasto per usarla."""
+    from . import keybinds
+    from .den_fx import key_icon
+    panel(surface, r.inflate(16, 16).move(0, 4), trim=GOLD)
+    pygame.draw.rect(surface, (52, 40, 14), r, border_radius=5)
+    img = key_icon(2)
+    surface.blit(img, (r.centerx - img.get_width() // 2, r.centery - img.get_height() // 2))
+    pygame.draw.rect(surface, TRIM_HI, r, 2, border_radius=5)
+    lab = keybinds.key_name("vision")[:4]
+    kr = pygame.Rect(r.x - 3, r.y - 3, max(13, font(11, True).size(lab)[0] + 5), 13)
+    pygame.draw.rect(surface, (10, 12, 16), kr, border_radius=3)
+    pygame.draw.rect(surface, TRIM, kr, 1, border_radius=3)
+    text(surface, lab, (kr.centerx, kr.y + 1), 11, GOLD, bold=True, center=True, shadow=False)
+    t = int(left)
+    text(surface, f"{t // 60}:{t % 60:02d}", (r.centerx, r.bottom), 11,
+         (255, 120, 100) if left < 30 else GOLD, bold=True, center=True)
+
+
 def draw_bar(surface, pv: PlayerView, slots: list, type_color, item_icon=None,
              right_limit=None) -> BarLayout:
     """Barra in basso. `item_icon(iid, size)` -> Surface (icone del negozio)."""
@@ -538,6 +564,10 @@ def draw_bar(surface, pv: PlayerView, slots: list, type_color, item_icon=None,
     if pv.spell is not None:
         sx = ix + 3 * ITEM + 2 * ITEM_GAP + 10
         draw_spell(surface, pygame.Rect(sx + 2, R.y + 14, SPELL, SPELL), pv.spell)
+    if pv.key_left > 0:              # Chiave Regi: a sinistra della barra (sopra ci
+        draw_vision_slot(surface,    # sono i popup delle evoluzioni)
+                         pygame.Rect(max(10, R.x - SPELL - 16), R.y + 14, SPELL, SPELL),
+                         pv.key_left)
     # punti mossa da spendere: targhetta sopra la barra
     if pv.points > 0:
         msg = f"+{pv.points} punto mossa" if pv.points == 1 else f"+{pv.points} punti mossa"
@@ -605,18 +635,93 @@ def draw_top(surface, mv: MatchView, fps: float | None = None) -> None:
                 text(surface, s, (R.x + 6, R.bottom + 4), 12, col)
             else:
                 text(surface, s, (R.right - 6, R.bottom + 4), 12, col, right=True)
+    _draw_seals(surface, mv, R)
+    _draw_letters(surface, mv, R)
     if fps is not None:
         text(surface, f"FPS {fps:.0f}", (W - 8, 6), 12, DIM, right=True)
 
 
-def draw_banner(surface, title, sub="", col=(255, 230, 120), frac=None, y=None) -> None:
-    """Avviso al centro (richiamo, abbattuto, vittoria), con barra opzionale."""
+# Sigilli dei leggendari meteo: colore e iniziale (Terra, Mare, Cielo).
+SEAL_STYLE = {"sun": ((206, 108, 48), "T"), "rain": ((60, 122, 214), "M"),
+              "wind": ((58, 166, 112), "C")}
+
+
+def _draw_seals(surface, mv: MatchView, R: pygame.Rect) -> None:
+    """Rombi dei Sigilli sotto la striscia, ai lati del centro; sotto, il nome
+    dell'Archeorisveglio della squadra che l'ha ottenuto."""
+    step, r = 19, 8
+    for team in (0, 1):
+        got = mv.seals[team]
+        if not got:
+            continue
+        cy = R.bottom + 12
+        side = -1 if team == 0 else 1
+        for k in range(len(got)):
+            # il primo Sigillo sta in fondo al lato esterno, l'ultimo verso il centro
+            slot = len(got) - 1 - k if team == 0 else k
+            cx = R.centerx + side * (18 + slot * step)
+            col, letter = SEAL_STYLE.get(got[k], (DIM, "?"))
+            pts = [(cx, cy - r), (cx + r, cy), (cx, cy + r), (cx - r, cy)]
+            pygame.draw.polygon(surface, col, pts)
+            gold = mv.awakened == team
+            pygame.draw.polygon(surface, GOLD if gold else (12, 12, 16), pts, 2)
+            text(surface, letter, (cx + 1, cy - 7), 11, (255, 255, 255), bold=True,
+                 center=True)
+        if mv.awakened == team:
+            name = AWAKENING_NAMES.get(got[-1], "")
+            x = R.centerx + side * 10
+            text(surface, name, (x, cy + r + 2), 12, GOLD, bold=True, right=team == 0)
+
+
+def _draw_letters(surface, mv: MatchView, R: pygame.Rect) -> None:
+    """Lettere degli Unown sotto la striscia, verso i lati esterni; bordo d'oro
+    quando bastano per evocare il piccolo Unown sulle torri."""
+    step = 13
+    for team in (0, 1):
+        got = mv.letters[team]
+        col = GOLD if len(got) >= config.LETTERS_FOR_ALLY else (92, 98, 112)
+        for k, form in enumerate(got):
+            x = R.x + 4 + k * step if team == 0 else R.right - 4 - (len(got) - k) * step
+            r = pygame.Rect(x, R.bottom + 22, step - 1, 15)
+            pygame.draw.rect(surface, (16, 18, 24), r, border_radius=3)
+            pygame.draw.rect(surface, col, r, 1, border_radius=3)
+            text(surface, unown_symbol(form), (r.centerx, r.y + 1), 11, TEXT, bold=True,
+                 center=True, shadow=False)
+
+
+CENTER_Y = 96                    # sotto la striscia, i Sigilli e le Lettere
+
+
+def draw_notices(surface, notices, now: float, y: int) -> None:
+    """Avvisi di tane, Sigilli e Chiave: [(istante, testo, squadra)], i più recenti
+    in alto, sotto un eventuale avviso al centro (`y`). Sfumano alla fine."""
+    W, _ = surface.get_size()
+    f = font(16, True)
+    for t0, msg, team in sorted(notices, key=lambda n: -n[0])[:4]:
+        left = config.NOTICE_TIME - (now - t0)
+        if left <= 0.0:
+            continue
+        col = {0: BLUE, 1: RED}.get(team, GOLD)
+        w, h = f.size(msg)[0] + 28, 26
+        box = pygame.Surface((w, h), pygame.SRCALPHA)
+        r = box.get_rect()
+        panel(box, r, trim=col)
+        text(box, msg, (r.centerx, 4), 16, col, bold=True, center=True)
+        if left < 1.0:
+            box.set_alpha(int(255 * left))
+        surface.blit(box, (W // 2 - w // 2, y))
+        y += h + 4
+
+
+def draw_banner(surface, title, sub="", col=(255, 230, 120), frac=None, y=None) -> pygame.Rect:
+    """Avviso al centro (richiamo, abbattuto, vittoria), con barra opzionale.
+    Ritorna il suo rettangolo."""
     W, H = surface.get_size()
     f = font(22, True)
     w = max(f.size(title)[0], font(14).size(sub)[0]) + 48
     h = 40 + (18 if sub else 0) + (10 if frac is not None else 0)
     # sotto la striscia in alto: non copre mai barra, popup o il proprio Pokémon
-    R = pygame.Rect(W // 2 - w // 2, y if y is not None else 78, w, h)
+    R = pygame.Rect(W // 2 - w // 2, y if y is not None else CENTER_Y, w, h)
     panel(surface, R, trim=col)
     text(surface, title, (R.centerx, R.y + 8), 22, col, bold=True, center=True)
     yy = R.y + 36
@@ -625,6 +730,7 @@ def draw_banner(surface, title, sub="", col=(255, 230, 120), frac=None, y=None) 
         yy += 18
     if frac is not None:
         bar(surface, pygame.Rect(R.x + 16, yy, R.w - 32, 6), frac, (150, 200, 255), (70, 110, 200))
+    return R
 
 
 def draw_messages(surface, lines, x=8, y=60) -> None:

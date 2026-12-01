@@ -1,10 +1,9 @@
 """Mappa pre-renderizzata che segue il METEO (pozze, cespugli secchi, varchi del
-Vento, tana di Arceus aperta).
+Vento).
 
 La mappa e' disegnata una volta in layer (MapRenderer, ~10-20 s di build): rifarla
 a ogni cambio di meteo bloccherebbe la partita. Ma il terreno puo' assumere solo
-POCHI stati, noti dall'inizio: (tana chiusa | aperta) x (sereno, sole, pioggia,
-vento). Quindi:
+POCHI stati, noti dall'inizio (sereno, sole, pioggia, vento). Quindi:
 
 1. Un PROCESSO a parte (bassa priorita', senza finestra) costruisce ogni variante
    con lo stesso codice di disegno e salva solo i BLOCCHI di 64 px che cambiano
@@ -39,7 +38,7 @@ from pathlib import Path
 
 import numpy as np
 
-from engine.grid import TILE_FLOOR, TILE_PILLAR
+from engine.grid import TILE_PILLAR
 from engine.jungle import apply_weather
 
 FORMAT = 1
@@ -60,23 +59,16 @@ class _Scratch:
         return 0 <= x < self.width and 0 <= y < self.height
 
 
-def variant_list(base, seal, md, weathers=WEATHERS) -> list[tuple[str, list]]:
-    """[(nome, tile)] di tutti gli stati raggiungibili, nell'ordine in cui servono
-    (prima i meteo a tana chiusa, poi quelli a tana aperta). Il primo e' la base."""
+def variant_list(base, md, weathers=WEATHERS) -> list[tuple[str, list]]:
+    """[(nome, tile)] di tutti gli stati raggiungibili. Il primo e' la base."""
     h, w = len(base), len(base[0])
-    opened = [row[:] for row in base]
-    for (x, y) in seal or ():
-        opened[y][x] = TILE_FLOOR
     out = []
-    for is_open, src in ((False, base), (True, opened)):
-        if is_open and not seal:
-            break
-        for wth in weathers:
-            g = _Scratch(w, h)
-            apply_weather(g, src, wth, puddles=getattr(md, "puddles", None),
-                          puddle_spots=getattr(md, "puddle_spots", None),
-                          wind_passages=getattr(md, "wind_passages", None))
-            out.append((("open_" if is_open else "") + wth, g.tiles))
+    for wth in weathers:
+        g = _Scratch(w, h)
+        apply_weather(g, base, wth, puddles=getattr(md, "puddles", None),
+                      puddle_spots=getattr(md, "puddle_spots", None),
+                      wind_passages=getattr(md, "wind_passages", None))
+        out.append((wth, g.tiles))
     return out
 
 
@@ -125,14 +117,14 @@ class TerrainPatcher:
 
     BUDGET_MS = 3.0
 
-    def __init__(self, mr, base, seal, md):
+    def __init__(self, mr, base, md):
         self.mr = mr
         self.base = [list(row) for row in base]
         self.W, self.H = len(base[0]), len(base)
         self.base_vh = tiles_hash(self.base)
         self.variants = []                    # [(nome, hash, array int16, tile)]
         seen = {self.base_vh}
-        for name, t in variant_list(self.base, seal, md):
+        for name, t in variant_list(self.base, md):
             vh = tiles_hash(t)
             if vh not in seen:
                 seen.add(vh)

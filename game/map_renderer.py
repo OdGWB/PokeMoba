@@ -310,13 +310,12 @@ class MapRenderer:
             self.layers = {}         # forza ensure_built a ricostruire
 
     # --- costruzione (una volta) --------------------------------------------
-    def set_terrain(self, base_tiles, seal, map_data) -> None:
-        """Terreno di BASE (senza meteo, tana chiusa) + anello della tana + MapData
-        (pozze/varchi): da qui si ricavano le poche varianti che il meteo puo'
+    def set_terrain(self, base_tiles, map_data) -> None:
+        """Terreno di BASE (senza meteo) + MapData (pozze/varchi): da qui si ricavano le poche varianti che il meteo puo'
         produrre (game/terrain_variants.py). I layer si costruiscono SEMPRE dalla
         base e le varianti si applicano a blocchi quando grid._ver cambia."""
         from game import terrain_variants
-        tp = terrain_variants.TerrainPatcher(self, base_tiles, seal, map_data)
+        tp = terrain_variants.TerrainPatcher(self, base_tiles, map_data)
         old = self._tp
         self._tp = tp
         if old is None or old.base_vh != tp.base_vh:

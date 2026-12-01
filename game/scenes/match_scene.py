@@ -23,7 +23,7 @@ from engine.world import World
 from sim.commands import (BuyItemCommand, ChooseUpgradeCommand, MoveCommand,
                           RankMoveCommand, RecallCommand, SellItemCommand, SmiteCommand,
                           SurrenderVoteCommand,
-                          UseItemCommand)
+                          UseItemCommand, UseKeyCommand)
 from sim.simulation import Simulation
 
 from ..camera import Camera
@@ -124,7 +124,7 @@ class MatchScene(MatchMenuMixin):
         # Va DOPO la creazione del renderer (prima la partita offline andava in crash).
         jg = getattr(self.match, "jungle", None) if self.match is not None else None
         if jg is not None and getattr(jg, "base_tiles", None):
-            self.renderer.map.set_terrain(jg.base_tiles, jg._seal_tiles, self.map_data)
+            self.renderer.map.set_terrain(jg.base_tiles, self.map_data)
         self.fx = FXSystem()
         self._sfx = sfx.Watcher()
         # Ping sulla mappa e chat rapida (offline: i messaggi restano qui).
@@ -336,6 +336,10 @@ class MatchScene(MatchMenuMixin):
                 self._menu_seq += 1
                 self.sim.queue_command(SmiteCommand(seq=50_000 + self._menu_seq,
                                                     entity_id=self.player.id))
+            elif ev.type == pygame.KEYDOWN and ev.key == keybinds.key("vision"):
+                self._menu_seq += 1      # Chiave Regi: evoca Regigigas
+                self.sim.queue_command(UseKeyCommand(seq=50_000 + self._menu_seq,
+                                                     entity_id=self.player.id))
             elif ev.type == pygame.KEYDOWN and ev.key == keybinds.key("recall"):
                 self._menu_seq += 1
                 self.sim.queue_command(RecallCommand(seq=50_000 + self._menu_seq,
@@ -680,6 +684,7 @@ class MatchScene(MatchMenuMixin):
             gold=int(p.gold), items=list(p.items), stats=stats, alive=p.alive,
             respawn_left=max(0.0, p.respawn_timer),
             points=skills.available_points(p), team=p.team,
+            key_left=max(0.0, p.regi_key_until - self.match.time),
             spell=hud.smite_view(p.smite_charges, p.smite_ready_at, p.smite_regen_at,
                                  self.match.time) if p.is_jungler else None)
 
@@ -726,7 +731,10 @@ class MatchScene(MatchMenuMixin):
                         for t in (0, 1)),
             teams=teams, next_wave=max(0.0, self.match._wave_timer),
             weather=WEATHER_NAMES.get(self.match.jungle.weather, ""),
-            winner=self.match.winner, player_team=self.player.team)
+            winner=self.match.winner, player_team=self.player.team,
+            seals=(tuple(self.match.seals[0]), tuple(self.match.seals[1])),
+            awakened=-1 if self.match.awakened_team is None else self.match.awakened_team,
+            letters=(tuple(self.match.letters[0]), tuple(self.match.letters[1])))
 
     def draw_fullres(self, surface, font) -> None:
         if self.match is None:
@@ -778,21 +786,23 @@ class MatchScene(MatchMenuMixin):
                 self._draw_slot_choice(surface, sl, p.moveset[sl], r, near_base,
                                        first=(sl == p.pending_choices[0]))
         # Avvisi al centro
+        top = hud.CENTER_Y
         if self.match.winner is not None:
             self._end_btn = match_ui.draw_end_screen(
                 surface, match_ui.rows_from_world(self.world, p.id), self.match.winner, p.team,
                 self.match.time, icon, self._score_portrait)
             return
         elif not p.alive:
-            hud.draw_banner(surface, "ABBATTUTO", f"Rinasci tra {p.respawn_timer:.0f}s",
-                            (240, 120, 110))
+            top = hud.draw_banner(surface, "ABBATTUTO", f"Rinasci tra {p.respawn_timer:.0f}s",
+                                  (240, 120, 110)).bottom + 6
             match_ui.draw_death_recap(surface, p.death_recap,
                                       lay.rect.y - (34 if skills.available_points(p) > 0 else 10))
         elif p.recalling:
             left = max(0.0, p.recall_until - self.match.time)
-            hud.draw_banner(surface, f"RICHIAMO  {left:.1f}s",
-                            "muoviti o subisci danno per annullare", (150, 200, 255),
-                            frac=1.0 - left / config.RECALL_TIME)
+            top = hud.draw_banner(surface, f"RICHIAMO  {left:.1f}s",
+                                  "muoviti o subisci danno per annullare", (150, 200, 255),
+                                  frac=1.0 - left / config.RECALL_TIME).bottom + 6
+        hud.draw_notices(surface, self.match.visible_notices(p.team), self.match.time, top)
 
         if self.minimap is not None:
             self.comm.draw_minimap(surface, self.minimap)

@@ -1,14 +1,18 @@
 """Giungla, Pokémon neutrali, leggendario meteo e Arceus (Fase 7).
 
 Due tane sul fiume:
-  - bassa: leggendario METEO (dal min 5). Sconfitto -> cambia il meteo di tutta
-    la mappa e TRASFORMA la giungla in uno dei 3 stati evoluti (Sole/Pioggia/
-    Vento); ricompare ogni 5 min come meteo DIVERSO. Il meteo resta finché un
-    altro leggendario non viene sconfitto. 4 stati totali: base + 3 evoluti.
-  - alta: ARCEUS (tana murata fino al min 15). Lastra di tipo casuale; chi lo
-    sconfigge ottiene il buff "Giudizio" (3 min): il tipo della lastra come tipo
-    aggiuntivo (STAB) e i propri minion fanno doppio danno alle torri. Perso
-    morendo. Ricompare 6 min dopo.
+  - bassa: leggendario METEO (il primo, casuale, alle 5:00). Appena COMPARE
+    cambia il meteo di tutta la mappa e TRASFORMA la giungla in uno dei 3 stati
+    evoluti (Sole/Pioggia/Vento). 5 min dopo la sconfitta ne compare un altro,
+    di meteo DIVERSO. Sconfiggerlo non tocca il meteo, che resta finché non
+    compare il successivo. 4 stati totali: base + 3 evoluti. Chi lo sconfigge
+    dà alla squadra un Sigillo permanente; al terzo, l'Archeorisveglio
+    (engine/seals.py).
+  - alta (sempre aperta): prima i custodi, Unown e Regigigas (engine/high_den.py),
+    poi ARCEUS, dal min 15 (3v3) o 20 (5v5) e solo a tana libera. Lastra di
+    tipo casuale; chi lo sconfigge ottiene il buff "Giudizio" (3 min): il tipo
+    della lastra come tipo aggiuntivo (STAB) e i propri minion fanno doppio
+    danno alle torri. Perso morendo. Ricompare 6 min dopo.
 
 Stati giungla (il meteo trasforma il terreno):
   Sole  -> i cespugli si seccano e spariscono.
@@ -21,7 +25,8 @@ import random
 
 import config
 from .entities import Pokemon, Structure, Wild
-from .grid import (TILE_BUSH, TILE_FLOOR, TILE_JUNGLE_WALL, TILE_PUDDLE, TILE_WALL)
+from .grid import TILE_BUSH, TILE_FLOOR, TILE_JUNGLE_WALL, TILE_PUDDLE
+from .seals import TEAM_NAMES
 from .vec import Vec2
 
 MUTA_LARVA_XP_MULT = 1.25   # Muta: da Nincada (stage 0) +25% esperienza dai Pokémon neutrali
@@ -30,17 +35,10 @@ WEATHERS = ["sun", "rain", "wind"]
 WEATHER_NAMES = {"clear": "Sereno", "sun": "Sole (Groudon)",
                  "rain": "Pioggia (Kyogre)", "wind": "Vento forte (Rayquaza)"}
 LEGENDARY_BY_WEATHER = {"sun": "Groudon", "rain": "Kyogre", "wind": "Rayquaza"}
+PLATE_NAMES = {"Fire": "Fuoco", "Water": "Acqua", "Grass": "Erba", "Electric": "Elettro",
+               "Psychic": "Psico", "Ghost": "Spettro", "Dragon": "Drago", "Steel": "Acciaio"}
 WEATHER_CODE = {"clear": 0, "sun": 1, "rain": 2, "wind": 3}
 CODE_WEATHER = {v: k for k, v in WEATHER_CODE.items()}
-
-
-def ring_tiles(grid, cx, cy, r):
-    out = []
-    for dy in range(-r, r + 1):
-        for dx in range(-r, r + 1):
-            if max(abs(dx), abs(dy)) == r and grid.in_bounds(cx + dx, cy + dy):
-                out.append((cx + dx, cy + dy))
-    return out
 
 
 def _disc(grid, cx, cy, r, src, dst):
@@ -101,22 +99,16 @@ class JungleSystem:
 
         self.low = self._den("low")
         self.high = self._den("high")
-        # Mura la tana di Arceus finché non si apre (muro permanente, non apribile dal Vento).
-        self._seal_tiles = self._ring(self.high, 2)
-        for (x, y) in self._seal_tiles:
-            self.grid.tiles[y][x] = TILE_WALL
-        # Copia base DOPO la sigillatura: le trasformazioni meteo ripartono da qui.
+        # Le trasformazioni meteo ripartono da questa copia.
         self.base_tiles = [row[:] for row in self.grid.tiles]
 
         self._pending_weather = random.choice(WEATHERS)  # primo leggendario casuale
         self._meteo = None
         self._next_meteo = config.WEATHER_FIRST_SPAWN
         self._arceus = None
-        self._arceus_opened = False
-        # Arceus si apre più tardi sul 5v5 (mappa più grande).
-        self._arceus_open_time = (config.ARCEUS_OPEN_5V5 if self.map.team_size >= 5
-                                  else config.ARCEUS_OPEN_3V3)
-        self._next_arceus = None
+        # Arceus compare più tardi sul 5v5 (mappa più grande).
+        self._next_arceus = (config.ARCEUS_OPEN_5V5 if self.map.team_size >= 5
+                             else config.ARCEUS_OPEN_3V3)
         self._camps = [{"pos": s["pos"], "type": s["type"], "id": None, "next": 25.0}
                        for s in self._camp_spots()]
         self.announcements = match.announcements
@@ -125,9 +117,6 @@ class JungleSystem:
     def _den(self, name):
         p = self.map.dens.get(name, (50, 50))
         return Vec2(p[0] + 0.5, p[1] + 0.5)
-
-    def _ring(self, center, r):
-        return ring_tiles(self.grid, int(center.x), int(center.y), r)
 
     def _camp_spots(self):
         """Campi dei Pokémon minori: presi dalla mappa (data-driven). Ripiego su
@@ -174,11 +163,9 @@ class JungleSystem:
         # Leggendario meteo (tana bassa).
         if self._meteo is None and t >= self._next_meteo:
             self._spawn_meteo()
-        # Apertura tana di Arceus.
-        if not self._arceus_opened and t >= self._arceus_open_time:
-            self._open_arceus_den()
-        if self._arceus_opened and self._arceus is None and self._next_arceus is not None \
-                and t >= self._next_arceus:
+        # Tana alta: Unown e Regigigas, poi Arceus quando non c'è più nessuno dei due.
+        self.m._update_high_den(dt)
+        if self._arceus is None and t >= self._next_arceus and self.m.high_den_free():
             self._spawn_arceus()
         # Campi neutrali.
         for camp in self._camps:
@@ -202,17 +189,9 @@ class JungleSystem:
                                     config.LEGENDARY_GOLD, radius=1.1, weather=w,
                                     color=(220, 180, 80))
         self._meteo = leg.id
-        self.announcements.append((self.m.time,
-                                   f"È comparso {LEGENDARY_BY_WEATHER[w]} (tana bassa)!"))
-
-    def _open_arceus_den(self):
-        self._arceus_opened = True
-        self._next_arceus = self.m.time
-        for (x, y) in self._seal_tiles:
-            self.grid.tiles[y][x] = TILE_FLOOR
-            self.base_tiles[y][x] = TILE_FLOOR
-        self._transform()  # riapplica il meteo corrente sul terreno aggiornato
-        self.announcements.append((self.m.time, "La tana di ARCEUS si è aperta!"))
+        self.m.announce(f"{LEGENDARY_BY_WEATHER[w]} è comparso nella tana bassa! "
+                        f"Meteo: {WEATHER_NAMES[w].split(' (')[0]}")
+        self.set_weather(w)   # il meteo arriva col leggendario, non alla sua morte
 
     def _spawn_arceus(self):
         plate = random.choice(config.ARCEUS_PLATES)
@@ -220,17 +199,25 @@ class JungleSystem:
                                   3.5, 1.2, config.ARCEUS_XP, config.ARCEUS_GOLD,
                                   radius=1.3, plate=plate, color=(230, 220, 240))
         self._arceus = a.id
-        self.announcements.append((self.m.time, f"ARCEUS ({plate}) è comparso!"))
+        self.m.announce(f"Arceus ({PLATE_NAMES[plate]}) è comparso nella tana alta!")
+
+    def _team_gold(self, team):
+        """Oro di squadra di un leggendario (raddoppiato dalla taglia di recupero)."""
+        gold = config.LEGENDARY_TEAM_GOLD * self.m._comeback_mult(team)
+        for p in self.world.pokemons():
+            if p.team == team:
+                p.gold += gold
+                self.m._track_gold(p, gold, "wild")
 
     # --- morte dei neutrali --------------------------------------------------
     def on_wild_death(self, victim, killer):
         # Ricompensa: oro all'ultimo colpo, XP alla squadra del killer vicina.
         if isinstance(killer, Pokemon):
-            # Oro al last-hit SOLO per i campi: +2% per livello medio dei
-            # giocatori, raddoppiato dalla taglia di recupero se la squadra è
-            # indietro. I leggendari danno oro di squadra (sotto).
+            # Oro al last-hit SOLO per i campi (e gli Unown): +2% per livello
+            # medio dei giocatori, raddoppiato dalla taglia di recupero se la
+            # squadra è indietro. I leggendari danno oro di squadra (sotto).
             self.m._item_on_wild_kill(killer)   # Mielino: cura il 6% degli HP max
-            if victim.kind == "camp":
+            if victim.kind in ("camp", "unown"):
                 killer.stat_cs += 1
                 gold = victim.reward_gold
                 gold *= 1.0 + config.CAMP_GOLD_PER_LEVEL * self.m._avg_player_level()
@@ -252,32 +239,29 @@ class JungleSystem:
                         amt *= MUTA_LARVA_XP_MULT   # Muta: Nincada cresce in giungla
                     self.m._gain_xp(p, amt)
 
+        self.m._on_custodian_death(victim, killer)   # Lettere, Chiave Regi
         if victim.kind == "meteo":
             self._meteo = None
             self._next_meteo = self.m.time + config.WEATHER_RESPAWN
-            # Prossimo leggendario: meteo DIVERSO da quello appena attivato.
+            # Prossimo leggendario: meteo DIVERSO da quello in corso.
             self._pending_weather = random.choice([w for w in WEATHERS if w != victim.weather])
-            self.set_weather(victim.weather)
             if isinstance(killer, Pokemon):
-                mult = self.m._comeback_mult(killer.team)
-                for p in self.world.pokemons():
-                    if p.team == killer.team:
-                        p.gold += config.LEGENDARY_TEAM_GOLD * mult   # oro di squadra
-                        self.m._track_gold(p, config.LEGENDARY_TEAM_GOLD * mult, "wild")
+                self._team_gold(killer.team)
+                self.m.grant_seal(killer.team, victim.weather)   # bonus permanente
+        elif victim.kind == "regigigas":
+            if isinstance(killer, Pokemon):
+                self._team_gold(killer.team)
         elif victim.kind == "arceus":
             self._arceus = None
             self._next_arceus = self.m.time + config.ARCEUS_RESPAWN
             if isinstance(killer, Pokemon):
-                mult = self.m._comeback_mult(killer.team)
+                self._team_gold(killer.team)
                 for p in self.world.pokemons():
-                    if p.team == killer.team:
-                        p.gold += config.LEGENDARY_TEAM_GOLD * mult   # oro di squadra
-                        self.m._track_gold(p, config.LEGENDARY_TEAM_GOLD * mult, "wild")
-                        if p.alive:
-                            p.judgment_until = self.m.time + config.JUDGMENT_DURATION
-                            p.judgment_plate = victim.plate
-                self.announcements.append((self.m.time,
-                                           f"Giudizio ({victim.plate}) per la squadra {killer.team}!"))
+                    if p.team == killer.team and p.alive:
+                        p.judgment_until = self.m.time + config.JUDGMENT_DURATION
+                        p.judgment_plate = victim.plate
+                self.m.announce(f"Giudizio ({PLATE_NAMES[victim.plate]}) alla squadra "
+                                f"{TEAM_NAMES[killer.team]}!", killer.team)
         elif victim.kind == "camp":
             for camp in self._camps:
                 if camp["id"] == victim.id:

@@ -53,7 +53,7 @@ TOWER_FRACTIONS = {
 # un po' piu' indietro (9.2 tile dal centro -> ~6 tile di corridoio neutro aperto).
 MID_OUTER_FRAC = {0: 0.415, 1: 0.585}
 # Pozzi sul fiume: tana bassa = leggendario meteo; tana alta = Arceus.
-DENS = {"low": [62, 62], "high": [37, 37]}
+DENS = {"low": [70, 70], "high": [30, 30]}
 
 # Campi dei Pokémon minori. Definiti nella metà del fiume lato x>y (giungla della
 # squadra 1); l'altra metà è il simmetrico a 180° (giungla squadra 0). Per lato ci

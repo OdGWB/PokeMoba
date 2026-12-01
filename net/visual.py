@@ -34,6 +34,7 @@ SLOTS = ["Q", "W", "E", "R"]
 LISTS = {
     "projectiles": ("pos", "team"), "avalanches": ("pos", "team"),
     "item_clouds": ("center", "team"), "sun_zones": ("c", "team"),
+    "unown_allies": ("pos", "team"), "regi_keys": ("pos", "team"),   # tana alta
     **{name: (pk, "team") for name, pk in net_table("lists").items()},
 }
 # Liste che vedono entrambe le squadre (aree d'effetto da evitare, ostacoli...).
@@ -56,7 +57,7 @@ UNIT_FLAGS = {"air_z": 0.0, "sand_radius": 0.0, "invisible": False, "submerged":
 ME_FIELDS = tuple(dict.fromkeys((
     "passive_id", "soul_charges", "inversion_stacks", "muta_cd_until", "muta_cd_max",
     "form_until", "sandstorm_boost_until", "sand_radius", "recalling", "recall_until",
-    "respawn_timer", "is_jungler", "smite_charges", "smite_regen_at", "smite_ready_at", *net_table("me"))))
+    "respawn_timer", "regi_key_until", "is_jungler", "smite_charges", "smite_regen_at", "smite_ready_at", *net_table("me"))))
 
 _timer_fields: dict = {}
 
@@ -160,6 +161,15 @@ def capture_visual(match, team: int, player=None) -> dict:
                            round(1.0 - max(0.0, p.respawn_timer) / max(0.1, p.respawn_max), 2))
                           for p in dead]
     out["score"] = capture_score(match)
+    if match.seals[0] or match.seals[1]:   # Sigilli dei leggendari: li vedono tutti
+        out["seals"] = [list(match.seals[0]), list(match.seals[1])]
+        if match.awakened_team is not None:
+            out["awakened"] = match.awakened_team
+    if match.letters[0] or match.letters[1]:   # Lettere degli Unown: idem
+        out["letters"] = [list(match.letters[0]), list(match.letters[1])]
+    notices = match.visible_notices(team)   # avvisi di tane, Sigilli e Chiave
+    if notices:
+        out["notices"] = notices
     if hasattr(match, "surrender_state"):
         out["surrender"] = match.surrender_state(team)   # voto di resa della squadra
     if isinstance(player, Pokemon):

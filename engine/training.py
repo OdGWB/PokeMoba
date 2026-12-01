@@ -39,9 +39,11 @@ class TrainingMatch(Match):
         self.dmg_total = 0.0
         self.dmg_last = 0.0
         self.dmg_hits: list[tuple[float, float]] = []   # (istante, danno)
-        # Leggendari spenti: la giungla non apre mai le tane.
+        # Leggendari e custodi spenti: le tane restano vuote.
         self.jungle._next_meteo = math.inf
-        self.jungle._arceus_open_time = math.inf
+        self.jungle._next_arceus = math.inf
+        self.unown_times = ()
+        self.regi_spawn_at = math.inf
 
     # --- regole --------------------------------------------------------------
     def _update_waves(self, dt: float) -> None:

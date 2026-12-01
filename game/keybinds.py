@@ -17,6 +17,7 @@ ACTIONS = [
     ("stop", "Fermati", pygame.K_s),
     ("recall", "Richiamo in base", pygame.K_b),
     ("smite", "Punizione", pygame.K_d),
+    ("vision", "Slot visione (Chiave Regi)", pygame.K_v),
     ("shop", "Negozio", pygame.K_p),
     ("camera", "Blocca la camera", pygame.K_y),
     ("score", "Tabellone (tieni premuto)", pygame.K_TAB),
@@ -61,6 +62,12 @@ def load(options: dict | None) -> None:
             if isinstance(k, int) and k not in RESERVED and k not in used:
                 _keys[a] = k
             used.add(_keys[a])
+        # Azione nuova (non ancora nel file) col tasto predefinito già scelto per
+        # un'altra: ne prende uno libero, senza toccare i tasti del giocatore.
+        for a in DEFAULTS:
+            if a not in saved and list(_keys.values()).count(_keys[a]) > 1:
+                _keys[a] = next(k for k in range(pygame.K_a, pygame.K_z + 1)
+                                if k not in RESERVED and k not in _keys.values())
         # due azioni sullo stesso tasto (file modificato a mano): si torna ai predefiniti
         if len(set(_keys.values())) != len(_keys):
             _keys.clear()
