@@ -242,16 +242,22 @@ class WardsMixin:
         """Dopo l'IA: decisioni dei bot e colpi in caricamento che escono."""
         if self.world.wards() or any(p.ward_swing_id for p in self.world.pokemons()):
             for p in self.world.pokemons():
-                if p.is_bot and p.alive and not p.is_decoy:
+                if p.alive and not p.is_decoy and not self._follows_orders(p):
                     self._bot_break_ward(p, dt)
                 if p.ward_swing_id:
                     self._resolve_ward_swing(p)
         self._bot_vision()
 
+    def _follows_orders(self, p) -> bool:
+        """Guidato da ordini: un giocatore, o un bot in mano a una politica
+        esterna (engine/bot_direct.py)."""
+        hands = self.__dict__.get("rl_hands")
+        return not p.is_bot or (hands is not None and p.id in hands.ids)
+
     def _resolve_ward_swing(self, p) -> None:
         w = self.world.get(p.ward_swing_id)
         dropped = (p.target_id is not None          # ora mira a qualcun altro
-                   or (not p.is_bot and p.order != "attack"))   # Ferma, altro ordine
+                   or (self._follows_orders(p) and p.order != "attack"))   # Ferma, altro ordine
         if (dropped or not p.alive or p.moving or self._immobile(p) or w is None
                 or not self._ward_attackable(p, w)):
             p.ward_swing_id = 0       # mosso, fermato o bersaglio sparito: niente colpo
