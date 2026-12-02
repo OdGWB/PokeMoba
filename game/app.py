@@ -133,6 +133,7 @@ class App:
             self.window = pygame.display.set_mode(size, pygame.FULLSCREEN | pygame.NOFRAME)
         else:
             self.window = pygame.display.set_mode(self.windowed_size, pygame.RESIZABLE)
+        self._present_key = None          # nuova finestra: si rifa la subsurface
         _save_options({"fullscreen": self.fullscreen})
 
     def _toggle_fullscreen(self):
@@ -175,6 +176,7 @@ class App:
                 elif ev.type == pygame.VIDEORESIZE and not self.fullscreen:
                     self.windowed_size = (max(640, ev.w), max(360, ev.h))
                     self.window = pygame.display.set_mode(self.windowed_size, pygame.RESIZABLE)
+                    self._present_key = None
                 elif ev.type == pygame.KEYDOWN and ev.key in (pygame.K_F11, pygame.K_f):
                     self._toggle_fullscreen()
             self._ui_sounds(events)
@@ -254,8 +256,21 @@ class App:
         if cam is not None:
             cam.set_viewport_transform(scale, ox, oy)
 
-        self.window.fill((0, 0, 0))
-        self.window.blit(pygame.transform.scale(self.lowres, (dw, dh)), (ox, oy))
+        # Scala la lowres DIRETTAMENTE nella finestra (subsurface in cache): niente
+        # Surface nuova da ~9 MB a frame ne' fill dell'intera finestra (-~2,7 ms a
+        # 1920x1200). Si riempiono di nero solo le bande del lettera-box, perche'
+        # l'HUD a piena risoluzione puo' disegnarci sopra e non deve restare traccia.
+        key = (id(self.window), ww, wh, dw, dh, ox, oy)
+        if getattr(self, "_present_key", None) != key:
+            self._present_key = key
+            self._present_dst = self.window.subsurface((ox, oy, dw, dh))
+            self._present_bars = [r for r in (
+                pygame.Rect(0, 0, ww, oy), pygame.Rect(0, oy + dh, ww, wh - oy - dh),
+                pygame.Rect(0, oy, ox, dh), pygame.Rect(ox + dw, oy, ww - ox - dw, dh))
+                if r.w > 0 and r.h > 0]
+        for r in self._present_bars:
+            self.window.fill((0, 0, 0), r)
+        pygame.transform.scale(self.lowres, (dw, dh), self._present_dst)
         self._draw_hud()
         fullres = getattr(self.scene, "draw_fullres", None)
         if fullres is not None:
