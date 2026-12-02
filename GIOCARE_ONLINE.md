@@ -17,10 +17,12 @@ partita gira sul suo PC), gli altri si collegano a lui scambiandosi dei
    Invio. Nella finestra nera scrivi:
 
    ```bash
+   python -m pip uninstall -y pygame
    python -m pip install -r requirements.txt
    ```
 
-   Aspetta che finisca (scarica pygame e aiortc, un paio di minuti).
+   Aspetta che finisca (scarica pygame-ce e aiortc, un paio di minuti). La prima
+   riga toglie il vecchio pygame, se c'era: il gioco ora usa pygame-ce.
 4. Avvia il gioco con un doppio clic su **`gioca.bat`**.
 5. La prima volta il gioco ti chiede il **nickname** (il nome che vedranno gli
    altri) e l'**immagine profilo**, scelta fra i Pokémon leggendari. Restano
