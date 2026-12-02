@@ -1,5 +1,16 @@
 [
   {
+    "version": "3.3.1",
+    "date": "2026-12-02",
+    "title": "Partite più fluide",
+    "items": [
+      "Più FPS: il gioco disegna ogni frame più in fretta, soprattutto su schermi grandi. In una partita 5v5 a 1920x1200 un frame passa da circa 11 a circa 7,5 millisecondi.",
+      "Cambia solo la velocità: comandi e regole sono gli stessi e la grafica è identica a occhio.",
+      "Online: la 3.3.1 può giocare con la 3.3.0, ma conviene aggiornare tutti.",
+      "Grazie a OdGWB, che ha misurato e accelerato il disegno."
+    ]
+  },
+  {
     "version": "3.3.0",
     "date": "2026-12-01",
     "title": "Nuova giungla e sistema di visione",
