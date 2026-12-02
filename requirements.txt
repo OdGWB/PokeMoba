@@ -2,9 +2,9 @@
 # non arriva a chi installa finche' non si aggiorna qui, apposta e dopo averlo provato)
 
 # Rendering, input, finestra. pygame-ce (Community Edition): stesso `import pygame`,
-# ma scala e blitta piu' in fretta (App._present ~0,9 ms in meno a frame a 1920x1200
-# rispetto a pygame 2.6.1). Si installa nella stessa cartella di pygame: se c'era
-# pygame classico, prima `python -m pip uninstall -y pygame`.
+# ma disegna piu' in fretta: ~1 ms in meno a frame a 1920x1200 rispetto a pygame 2.6.1
+# (mondo lowres ~0,8 ms, scalatura sulla finestra ~0,3 ms). Si installa nella stessa
+# cartella di pygame: se c'era pygame classico, prima `python -m pip uninstall -y pygame`.
 pygame-ce==2.5.7
 
 # Rendering della mappa, visione, pathfinding (array).
