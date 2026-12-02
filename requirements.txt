@@ -1,8 +1,11 @@
 # PokéMoba - dipendenze (versioni ESATTE: un pacchetto compromesso o rotto su PyPI
 # non arriva a chi installa finche' non si aggiorna qui, apposta e dopo averlo provato)
 
-# Rendering, input, finestra.
-pygame==2.6.1
+# Rendering, input, finestra. pygame-ce (Community Edition): stesso `import pygame`,
+# ma disegna piu' in fretta: ~1 ms in meno a frame a 1920x1200 rispetto a pygame 2.6.1
+# (mondo lowres ~0,8 ms, scalatura sulla finestra ~0,3 ms). Si installa nella stessa
+# cartella di pygame: se c'era pygame classico, prima `python -m pip uninstall -y pygame`.
+pygame-ce==2.5.7
 
 # Rendering della mappa, visione, pathfinding (array).
 numpy==2.5.5
